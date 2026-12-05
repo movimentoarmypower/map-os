@@ -6335,6 +6335,119 @@
       chamar('centralJodAtualizar', [S.email, S.token, Number(s.getAttribute('data-mvjl')), s.getAttribute('data-campo'), s.value], function (r) { s.disabled = false; if (!r.ok) alert(r.erro); });
     }; });
   }
+
+   
+  var MVM = { q: { ano: '', mes: '', filtro: 'nunca', busca: '' }, marc: {}, d: null, fichas: false };
+  var mvBlocoJodBase2 = blocoJod;
+  blocoJod = function (j) {
+    var h = mvBlocoJodBase2(j);
+    var box = '<div class="mvrh-box" id="mvm-box" style="margin:0 0 18px"><h3>' + mvIc('perfil') + 'Membros desde 2022 (cadastro completo)</h3>' +
+      '<p style="font-size:13px;color:var(--texto-suave);margin:-4px 0 10px">Todas as pessoas do Cadastro Único, de todos os formulários desde 2022. Veja quem nunca entrou na área do membro e envie o convite.</p>' +
+      '<div id="mvm-c"><p class="carregando">Carregando...</p></div></div>';
+    var k = h.indexOf('<details class="pend">');
+    if (k > 0) h = h.slice(0, k) + box + h.slice(k);
+    setTimeout(function () { if ($('mvm-c') && !$('mvm-c').getAttribute('data-ok')) { $('mvm-c').setAttribute('data-ok', '1'); mvmCarregar(); } }, 0);
+    return h;
+  };
+  function mvmCarregar() {
+    var el = $('mvm-c'); if (!el) return;
+    el.style.opacity = MVM.d ? '.55' : '1';
+    if (!MVM.d) el.innerHTML = '<p class="carregando">Lendo o cadastro completo (pode levar alguns segundos)...</p>';
+    chamar('jodMembros', [S.email, S.token, MVM.q], function (r) {
+      if (!$('mvm-c')) return; el.style.opacity = '1';
+      if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      MVM.d = r; mvmDesenhar();
+    });
+  }
+  function mvmMes(ym) { var p = ym.split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+p[1] - 1] + '/' + p[0]; }
+  function mvmChips(m, max) {
+    var ks = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; });
+    return ks.slice(0, max).map(function (k) { return '<span class="selo" style="margin:2px 4px 2px 0;display:inline-block">' + esc(k) + ': ' + m[k] + '</span>'; }).join('') + (ks.length > max ? ' <small style="color:var(--texto-suave)">e mais ' + (ks.length - max) + '</small>' : '');
+  }
+  function mvmDesenhar() {
+    var r = MVM.d, g = r.geral, q = r.q, s = r.resumo, el = $('mvm-c');
+    var h = '<div class="nums" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:12px">' +
+      '<div class="num"><b>' + g.total + '</b><span>pessoas no cadastro</span></div>' +
+      '<div class="num"><b>' + g.entraram + '</b><span>já entraram na área</span></div>' +
+      '<div class="num"><b>' + g.nunca + '</b><span>nunca entraram</span></div>' +
+      '<div class="num"><b>' + g.enviados + '</b><span>convites enviados</span></div>' +
+      '<div class="num"><b>' + g.fila + '</b><span>convites na fila</span></div></div>';
+    h += '<p style="margin:4px 0 8px"><b>Por ano de entrada:</b> <button type="button" class="selo mvm-ano" data-ano="" style="cursor:pointer;border:0;margin:2px 4px 2px 0' + (q.ano ? '' : ';background:var(--mv-roxo-2);color:#fff') + '">Todos</button>' +
+      r.anos.map(function (a) { return '<button type="button" class="selo mvm-ano" data-ano="' + esc(a.ano) + '" title="' + a.nunca + ' nunca entraram na área" style="cursor:pointer;border:0;margin:2px 4px 2px 0' + (q.ano === a.ano ? ';background:var(--mv-roxo-2);color:#fff' : '') + '">' + esc(a.ano) + ' · ' + a.total + '</button>'; }).join('') + '</p>';
+    h += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px">' +
+      (q.ano && r.meses.length ? '<select id="mvm-mes" style="max-width:170px"><option value="">Ano inteiro</option>' + r.meses.map(function (m) { return '<option value="' + m.ym + '"' + (m.ym === q.mes ? ' selected' : '') + '>' + mvmMes(m.ym) + ' (' + m.n + ')</option>'; }).join('') + '</select>' : '') +
+      '<select id="mvm-filtro" style="max-width:260px">' + [['todos', 'Todas as pessoas'], ['nunca', 'Nunca entraram na área'], ['naoConvidados', 'Nunca entraram e ainda sem convite'], ['convidados', 'Já convidadas']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === q.filtro ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<input type="text" id="mvm-busca" placeholder="Buscar nome, e-mail, matrícula ou estado" value="' + esc(q.busca) + '" style="flex:1;min-width:180px">' +
+      '<button class="btn pq" type="button" id="mvm-buscar">Buscar</button></div>';
+    h += '<p style="margin:4px 0"><b>Nesta lista:</b> ' + s.total + ' pessoa(s), ' + s.entraram + ' já entraram na área.</p>' +
+      '<p style="margin:4px 0"><b>Papéis:</b> ' + mvmChips(s.porPapel, 10) + '</p>' +
+      '<p style="margin:4px 0"><b>País:</b> ' + mvmChips(s.porPais, 6) + '</p>' +
+      '<p style="margin:4px 0 12px"><b>Estado:</b> ' + mvmChips(s.porEstado, 12) + '</p>';
+    var nMarc = Object.keys(MVM.marc).length;
+    h += '<div class="card" style="padding:14px;margin:0 0 12px;background:#fbf7fd"><b>Convite para a área do membro</b>' +
+      '<p style="font-size:13px;margin:6px 0">O convite vai por e-mail, com o link da Porta de Entrada e o passo a passo para entrar com o código. Quem já entrou na área, quem já foi convidado, quem não tem e-mail e menores de idade ficam de fora.</p>' +
+      '<p style="font-size:12px;color:var(--texto-suave);margin:6px 0">Os e-mails saem aos poucos: até ' + r.envio.porDia + ' por dia (limite da conta do MAP), de hora em hora. Hoje já saíram ' + r.envio.hoje + '.</p>' +
+      '<div class="botoes" style="gap:8px;margin-top:8px"><button class="btn" type="button" id="mvm-conv-marc"' + (nMarc ? '' : ' disabled') + '>Convidar marcadas (' + nMarc + ')</button>' +
+      '<button class="btn claro" type="button" id="mvm-conv-todos"' + (s.convidaveis ? '' : ' disabled') + '>Convidar todas desta lista que ainda não entraram (' + s.convidaveis + ')</button>' +
+      (nMarc ? '<button class="btn claro" type="button" id="mvm-limpa">Desmarcar</button><button class="btn claro" type="button" id="mvm-cancela">Tirar marcadas da fila</button>' : '') + '</div><div id="mvm-msg">' + (MVM.aviso ? '<div class="msg ok" style="margin-top:10px">' + MVM.aviso + '</div>' : '') + '</div></div>'; MVM.aviso = '';
+    h += '<div style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><label class="check" style="margin:0"><input type="checkbox" id="mvm-todasmarc"> Marcar todas desta página</label>' +
+      '<button class="mv-ver" type="button" id="mvm-modo" style="margin-left:auto">' + (MVM.fichas ? 'Ver em tabela' : 'Ver como fichas') + '</button></div>';
+    h += MVM.fichas ? mvmFichas(r) : mvmTabela(r);
+    el.innerHTML = h;
+    mvmLigar();
+  }
+  function mvmSitArea(x) { return x.entrou ? '<span class="selo ok">Já entrou</span>' : '<span class="selo alerta">Nunca entrou</span>'; }
+  function mvmSitConv(x) {
+    if (!x.convite) return x.menor ? '<small>menor de idade</small>' : (x.email ? '—' : '<small>sem e-mail</small>');
+    return '<span class="selo' + (x.convite === 'Erro' ? ' ruim' : (x.convite === 'Enviado' ? ' ok' : '')) + '">' + esc(x.convite) + (x.conviteEm ? ' ' + esc(x.conviteEm) : '') + '</span>';
+  }
+  function mvmCheck(x) { return '<input type="checkbox" class="mvm-ck" data-mat="' + esc(x.mat) + '"' + (MVM.marc[x.mat] ? ' checked' : '') + '>'; }
+  function mvmTabela(r) {
+    if (!r.itens.length) return '<p class="vazio">Ninguém nesta lista.</p>';
+    return '<div class="tab-wrap" style="max-height:560px"><table><thead><tr><th></th><th>Entrou no MAP</th><th>Nome</th><th>Matrícula</th><th>Papéis</th><th>Estado / país</th><th>Área do membro</th><th>Convite</th></tr></thead><tbody>' + r.itens.map(function (x) {
+      return '<tr><td>' + mvmCheck(x) + '</td><td>' + esc(x.data) + '</td><td><b>' + esc(x.nome) + '</b><br><small>' + esc([x.email, x.zap].filter(Boolean).join(' · ')) + '</small></td><td>' + esc(x.mat) + '</td><td><small>' + esc(x.papeis) + '</small></td><td>' + esc([x.estado, x.pais].filter(Boolean).join(' · ')) + '</td><td>' + mvmSitArea(x) + '</td><td>' + mvmSitConv(x) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + (r.mais ? '<p class="vazio">Mostrando 300. Há mais ' + r.mais + ' nesta lista: escolha um ano, um mês ou busque para ver as outras. O botão "Convidar todas desta lista" vale para a lista inteira.</p>' : '');
+  }
+  function mvmFichas(r) {
+    if (!r.itens.length) return '<p class="vazio">Ninguém nesta lista.</p>';
+    return '<div class="mv-cat">' + r.itens.map(function (x) {
+      var li = function (t, v) { return v ? '<div style="font-size:13px;margin:2px 0"><span style="color:var(--texto-suave)">' + t + ':</span> ' + esc(v) + '</div>' : ''; };
+      return '<div class="card" style="padding:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">' + mvmCheck(x) + '<span class="mv-avatar" style="width:38px;height:38px;font-size:14px">' + esc(mvIniciais(x.nome)) + '</span><div style="min-width:0"><b style="color:var(--mv-roxo-1)">' + esc(x.nome) + '</b><br><small style="color:var(--texto-suave)">' + esc(x.mat + ' · no MAP desde ' + x.data) + '</small></div></div>' +
+        li('Papéis', x.papeis) + li('Estado/País', [x.cidade, x.estado, x.pais].filter(Boolean).join(' · ')) + li('E-mail', x.email) + li('WhatsApp', x.zap) + li('Profissão', x.profissao) + li('Quer integrar a equipe?', x.equipe) +
+        '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + mvmSitArea(x) + ' ' + mvmSitConv(x) + '</div></div>';
+    }).join('') + '</div>' + (r.mais ? '<p class="vazio">Mostrando 300 fichas. Há mais ' + r.mais + ': escolha um ano, um mês ou busque.</p>' : '');
+  }
+  function mvmMsg(t, txt) { var m = $('mvm-msg'); if (m) m.innerHTML = '<div class="msg ' + t + '" style="margin-top:10px">' + txt + '</div>'; }
+  function mvmLigar() {
+    document.querySelectorAll('.mvm-ano').forEach(function (b) { b.onclick = function () { MVM.q.ano = b.getAttribute('data-ano'); MVM.q.mes = ''; mvmCarregar(); }; });
+    if ($('mvm-mes')) $('mvm-mes').onchange = function () { MVM.q.mes = $('mvm-mes').value; mvmCarregar(); };
+    $('mvm-filtro').onchange = function () { MVM.q.filtro = $('mvm-filtro').value; mvmCarregar(); };
+    $('mvm-buscar').onclick = function () { MVM.q.busca = $('mvm-busca').value.trim(); mvmCarregar(); };
+    $('mvm-busca').onkeydown = function (e) { if (e.key === 'Enter') $('mvm-buscar').onclick(); };
+    $('mvm-modo').onclick = function () { MVM.fichas = !MVM.fichas; mvmDesenhar(); };
+    var conta = function () { var n = Object.keys(MVM.marc).length, b = $('mvm-conv-marc'); if (b) { b.textContent = 'Convidar marcadas (' + n + ')'; b.disabled = !n; } };
+    document.querySelectorAll('.mvm-ck').forEach(function (c) { c.onchange = function () { var m = c.getAttribute('data-mat'); if (c.checked) MVM.marc[m] = 1; else delete MVM.marc[m]; conta(); }; });
+    $('mvm-todasmarc').onchange = function () { var v = $('mvm-todasmarc').checked; document.querySelectorAll('.mvm-ck').forEach(function (c) { c.checked = v; var m = c.getAttribute('data-mat'); if (v) MVM.marc[m] = 1; else delete MVM.marc[m]; }); mvmDesenhar(); };
+    if ($('mvm-limpa')) $('mvm-limpa').onclick = function () { MVM.marc = {}; mvmDesenhar(); };
+    if ($('mvm-cancela')) $('mvm-cancela').onclick = function () {
+      chamar('jodConviteCancelar', [S.email, S.token, Object.keys(MVM.marc)], function (r) { if (!r.ok) return mvmMsg('erro', esc(r.erro)); MVM.marc = {}; MVM.aviso = r.n + ' convite(s) retirado(s) da fila.'; mvmCarregar(); });
+    };
+    var enviar = function (d, b) {
+      b.disabled = true; mvmMsg('ok', 'Colocando na fila...');
+      chamar('jodConvidar', [S.email, S.token, d], function (r) {
+        b.disabled = false;
+        if (!r.ok) return mvmMsg('erro', esc(r.erro));
+        var fora = [r.jaEntrou ? r.jaEntrou + ' já entraram' : '', r.jaConvidado ? r.jaConvidado + ' já convidadas' : '', r.semEmail ? r.semEmail + ' sem e-mail' : '', r.menor ? r.menor + ' menores de idade' : ''].filter(Boolean).join(', ');
+        var txt = '<b>' + r.fila + ' convite(s) na fila.</b>' + (fora ? ' Ficaram de fora: ' + fora + '.' : '') + ' A fila tem ' + r.filaTotal + ' convite(s) no total' + (r.dias > 1 ? ', o que leva cerca de ' + r.dias + ' dias para sair.' : ' e sai ainda hoje ou amanhã.');
+        MVM.marc = {}; MVM.aviso = txt; mvmCarregar();
+      });
+    };
+    $('mvm-conv-marc').onclick = function () { var n = Object.keys(MVM.marc).length; if (!n || !confirm('Enviar o convite para a área do membro a ' + n + ' pessoa(s) marcada(s)?')) return; enviar({ mats: Object.keys(MVM.marc) }, this); };
+    $('mvm-conv-todos').onclick = function () {
+      var r = MVM.d; if (!confirm('Colocar na fila o convite para ' + r.resumo.convidaveis + ' pessoa(s) desta lista que nunca entraram na área?\n\nOs e-mails saem aos poucos, até ' + r.envio.porDia + ' por dia.')) return;
+      enviar({ todos: true, ano: r.q.ano, mes: r.q.mes, busca: r.q.busca }, this);
+    };
+  }
 </script>
 </body>
 </html>
