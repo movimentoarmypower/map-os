@@ -5624,7 +5624,7 @@
     side.innerHTML = '<div class="mv-side-topo"><img src="' + MV.logo + '" alt="MAP"><div><b>MAP OS</b><small>Gestão e Operações</small></div><button class="mv-fechar" type="button" aria-label="Fechar menu" onclick="mvMenuAbrir(false)">' + mvIc('fechar') + '</button></div>' +
       '<nav class="menu" id="menu"></nav>' +
       '<div class="quem"><div class="mv-cartao-quem" onclick="ir(\'perfil\')"><span class="mv-avatar" id="mv-av1">MAP</span><div style="min-width:0"><b id="quem-nome"></b><small id="quem-perfil"></small></div></div><button id="sair" type="button">' + mvIc('sair') + 'Sair</button></div>';
-    $('sair').onclick = sair;
+    $('sair').onclick = function () { sair(); };
     var main = $('conteudo'), corpo = document.createElement('div');
     corpo.className = 'mv-corpo';
     corpo.innerHTML = '<header class="mv-barra"><button class="mv-btn-redondo mv-hamb" type="button" aria-label="Abrir menu" onclick="mvMenuAbrir(true)">' + mvIc('menu') + '</button>' +
@@ -5658,7 +5658,7 @@
       mvItem('avisos', 'avisos', 'Mural de Avisos') + mvItem('pedidos', 'enviar', 'Pedir um serviço'));
     h += mvGrupo('setores', 'setores', 'Setores Institucionais', mvLista('Setores transversais').filter(tem).map(function (id) { var i = mvInfo(id); return mvItem('area:' + id, i.ic, i.curto); }).join(''));
     h += mvGrupo('projetos', 'projetos', 'Projetos e Frentes', mvLista('Frentes e projetos').filter(tem).map(function (id) { var i = mvInfo(id); return mvItem('area:' + id, i.ic, i.curto); }).join(''));
-    h += mvGrupo('comunicacao', 'conversa', 'Comunicação', mvItem('diretoria', 'diretoria', 'Semana da Diretoria'));
+    h += mvGrupo('comunicacao', 'conversa', 'Comunicação', mvItem('conversas', 'conversa', 'Conversas') + mvItem('diretoria', 'diretoria', 'Semana da Diretoria'));
     h += mvGrupo('gestao', 'alvo', 'Gestão e Acompanhamento',
       (r.painel ? mvItem('painel', 'grafico', 'Painel da equipe') : '') + mvItem('planejamento', 'semana', 'Planejamento anual') + mvItem('reunioes', 'reuniao', 'Reuniões com a Gestão') +
       (!(r.gestao || tem('rh-sam')) ? mvItem('solicitacoes', 'demandas', 'Solicitações da minha equipe') + mvItem('presenca', 'presenca', 'Presença da minha equipe') : '') +
@@ -5671,8 +5671,10 @@
     $('menu').querySelectorAll('.mv-gt').forEach(function (b) { b.onclick = function () { var g = b.parentNode; g.classList.toggle('aberto'); MV.abertos[g.getAttribute('data-g')] = g.classList.contains('aberto'); }; });
   }
 
-  window.iniciar = function (r) {
+  window.iniciar = function (r, provisorio) {
+    var jaAberto = MV.iniciado && S.dados && S.dados.pessoa && r.pessoa && S.dados.pessoa.nome === r.pessoa.nome;
     S.dados = r;
+    if (!provisorio) { MV.confirmado = true; try { localStorage.setItem('mapos_r', JSON.stringify({ email: S.email, em: Date.now(), r: r })); } catch (e) {} }
     $('capa').classList.add('oculto'); $('app').classList.remove('oculto');
     var nome = r.pessoa.nome || '', perfil = mvPerfilTxt(r);
     $('quem-nome').textContent = nome + (r.pessoa.mat ? ' · ' + r.pessoa.mat : '');
@@ -5685,24 +5687,49 @@
       $('quem-perfil').textContent = $('mv-chip-perfil').textContent = 'Clube de Empreendedores EA';
       $('menu').innerHTML = mvItem('area:ea-clube', 'clube', 'Meu Clube EA');
       mvLigarMenu();
+      if (jaAberto) return;
+      MV.iniciado = true;
       return ir('area:ea-clube');
     }
     $('menu').innerHTML = mvMenu(r); mvLigarMenu();
-    if (!MV.timer) { setTimeout(cvContador, 2500); MV.timer = setInterval(cvContador, 120000); }
+    if (jaAberto) {
+      
+      mvMarcar(MV.rota || 'inicio');
+      if (MV.rota === 'inicio') telaInicio();
+      return;
+    }
+    MV.iniciado = true;
+    if (!MV.timer) { setTimeout(cvContador, provisorio ? 4000 : 2500); MV.timer = setInterval(cvContador, 120000); }
     ir(r.areas.length === 1 && !r.gestao ? 'area:' + r.areas[0] : 'inicio');
     if (r.areas.length === 1 && !r.gestao) avisosHome();
   };
+  window.sair = (function (base) { return function () { try { localStorage.removeItem('mapos_r'); } catch (e) {} MV.iniciado = false; MV.confirmado = false; base(); }; })(sair);
+  
+  (function mvEntradaRapida() {
+    try {
+      if (!S.email || !S.token || MV.iniciado) return;
+      var g = JSON.parse(localStorage.getItem('mapos_r') || 'null');
+      if (!g || g.email !== S.email || !g.r || Date.now() - g.em > 7 * 86400000) return;
+      iniciar(g.r, true);
+      
+      var msg = $('lg-msg');
+      if (msg && window.MutationObserver) {
+        var ob = new MutationObserver(function () { if (!MV.confirmado && msg.innerHTML === '') { ob.disconnect(); window.sair(); } if (MV.confirmado) ob.disconnect(); });
+        ob.observe(msg, { childList: true, subtree: true, characterData: true });
+      }
+    } catch (e) {}
+  })();
 
    
   var mvIrBase = ir;
-  var MV_PAG = { projetos: 1, setores: 1, comunicacao: 1, perfil: 1 };
+  var MV_PAG = { projetos: 1, setores: 1, comunicacao: 1, perfil: 1, conversas: 1 };
   window.ir = function (v) {
     v = v === 'cat:Frentes e projetos' ? 'projetos' : v === 'cat:Setores transversais' ? 'setores' : v === 'cat:Acompanhamento' ? 'inicio' : v;
-    mvMenuAbrir(false);
+    mvMenuAbrir(false); MV.rota = v;
     if (MV_PAG[v]) {
       if (window.cvParar) cvParar();
       window.scrollTo(0, 0);
-      ({ projetos: mvTelaProjetos, setores: mvTelaSetores, comunicacao: mvTelaComunicacao, perfil: mvTelaPerfil })[v]();
+      ({ projetos: mvTelaProjetos, setores: mvTelaSetores, comunicacao: mvTelaComunicacao, perfil: mvTelaPerfil, conversas: mvTelaConversas })[v]();
     } else mvIrBase(v);
     mvMarcar(v);
   };
@@ -5713,11 +5740,11 @@
     var id = v.indexOf('area:') === 0 ? v.slice(5) : '', mod = id ? modulo(id) : null, aba = 'inicio';
     if (v === 'projetos' || (mod && mod.categoria === 'Frentes e projetos')) aba = 'projetos';
     else if (v === 'setores' || (mod && mod.categoria === 'Setores transversais')) aba = 'setores';
-    else if (['comunicacao', 'avisos', 'diretoria'].indexOf(v) >= 0 || v.indexOf('pedidos') === 0) aba = 'comunicacao';
+    else if (['comunicacao', 'avisos', 'diretoria', 'conversas'].indexOf(v) >= 0 || v.indexOf('pedidos') === 0) aba = 'comunicacao';
     else if (v === 'perfil' || v.indexOf('guia') === 0) aba = 'perfil';
     else if (v !== 'inicio') aba = '';
     document.querySelectorAll('[data-mvb]').forEach(function (b) { b.classList.toggle('ativo', b.getAttribute('data-mvb') === aba); });
-    var nomes = { inicio: 'Início', projetos: 'Projetos e Frentes', setores: 'Setores Institucionais', comunicacao: 'Comunicação', perfil: 'Meu perfil', guia: 'Como usar o MAP OS' };
+    var nomes = { conversas: 'Conversas', inicio: 'Início', projetos: 'Projetos e Frentes', setores: 'Setores Institucionais', comunicacao: 'Comunicação', perfil: 'Meu perfil', guia: 'Como usar o MAP OS' };
     var t = nomes[v] || (mod ? mvInfo(id).curto : (ativo ? ativo.querySelector('.mv-txt').textContent : 'MAP OS'));
     var sub = mod ? (mod.categoria === 'Setores transversais' ? 'Setor Institucional' : 'Projeto e Frente') : 'Central de Gestão do Movimento Army Power';
     $('mv-titulo').innerHTML = esc(t) + '<small>' + esc(sub) + '</small>';
@@ -5813,10 +5840,11 @@
   function mvAtalhoCard(v, ic, cor, tit, txt) { return '<button type="button" class="mv-cat-card" data-mvgo="' + esc(v) + '"><span class="mv-ico ' + cor + '">' + mvIc(ic) + '</span><span><h3>' + esc(tit) + '</h3><p>' + esc(txt) + '</p><span class="mv-ir">Abrir ' + mvIc('ir') + '</span></span></button>'; }
   function mvTelaComunicacao() {
     mvPagina('Comunicação', 'Avisos, pedidos entre setores e o resumo semanal da Diretoria.', '<div class="mv-cat">' +
+      mvAtalhoCard('conversas', 'conversa', 't-lilas', 'Conversas', 'Todos os grupos de conversa de que você participa, de todas as áreas, num lugar só.' + (MV.cvTotal ? ' Você tem ' + MV.cvTotal + ' mensagem(ns) nova(s).' : '')) +
       mvAtalhoCard('avisos', 'avisos', 't-azul', 'Mural de Avisos', 'Informações importantes para as equipes, conforme a sua função e a sua área.' + (MV.avisos ? ' Você tem ' + MV.avisos + ' aviso(s) novo(s).' : '')) +
       mvAtalhoCard('pedidos', 'enviar', 't-menta', 'Pedir um serviço', 'Peça apoio a um setor (Administrativo, Financeiro, Comercial, Comunicação, Jurídico) e acompanhe a resposta.') +
       mvAtalhoCard('diretoria', 'diretoria', 't-rosa', 'Semana da Diretoria', 'Destaques e próximos passos da Gestão e da Diretoria, semana a semana.') +
-      '</div><p class="vazio" style="margin-top:14px">As conversas de cada equipe ficam dentro da área da frente ou do setor, na aba Conversas.</p>');
+      '</div>');
   }
   function mvTelaPerfil() {
     var d = S.dados, p = d.pessoa, minhas = d.areas.map(function (a) { return modulo(a) ? mvInfo(a).curto : ''; }).filter(Boolean);
@@ -5855,7 +5883,7 @@
     return l;
   }
   function mvrhNav() {
-    var n = mvrhNum(), cont = { cand: n.cand, pedidos: n.pedidos, contr: n.contr };
+    var n = mvrhNum(), cont = { cand: n.cand, pedidos: n.pedidos, contr: n.contr, saidas: MVRH.saidas };
     var item = function (s) { return '<button type="button" data-mvrh="' + s[0] + '"' + (MVRH.sec === s[0] ? ' class="ativo"' : '') + '>' + mvIc(s[1]) + '<span>' + esc(s[2]) + '</span>' + (cont[s[0]] ? '<span class="mvrh-n">' + cont[s[0]] + '</span>' : '') + '</button>'; };
     var nav = mvrhSecoes().map(function (g) { return (g[0] ? '<div class="mvrh-g">' + esc(g[0]) + '</div>' : '') + g[1].map(item).join(''); }).join('') +
       '<div class="mvrh-g">Ajuda</div><button type="button" onclick="ir(\'guia:rh-sam\')">' + mvIc('ajuda') + '<span>Como usar esta área</span></button>';
@@ -5985,6 +6013,175 @@
       mvrhIr(k);
     }; });
   }
+
+   
+  window.cvContador = function () {
+    chamar('cvContagem', [S.email, S.token], function (r) {
+      if (!r || !r.ok) return;
+      var tot = 0;
+      document.querySelectorAll('#menu [data-v^="area:"]').forEach(function (b) {
+        var id = b.getAttribute('data-v').slice(5), n = r.porFrente[id] || 0, s = b.querySelector('.cv-badge');
+        if (s) s.remove();
+        if (n) b.insertAdjacentHTML('beforeend', ' <span class="cv-badge" title="Mensagens não lidas">' + n + '</span>');
+      });
+      Object.keys(r.porFrente).forEach(function (k) { tot += r.porFrente[k] || 0; });
+      MV.cvTotal = tot;
+      document.querySelectorAll('#menu [data-v="conversas"]').forEach(function (b) { var s = b.querySelector('.cv-badge'); if (s) s.remove(); if (tot) b.insertAdjacentHTML('beforeend', '<span class="cv-badge" title="Mensagens não lidas">' + tot + '</span>'); });
+      var bc = document.querySelector('[data-mvb="comunicacao"]'); if (bc) { var p = bc.querySelector('.mv-ponto'); if (!p) { bc.insertAdjacentHTML('beforeend', '<span class="mv-ponto" style="top:2px;right:calc(50% - 18px)"></span>'); p = bc.querySelector('.mv-ponto'); } p.classList.toggle('on', !!tot); }
+      if (window.FR && FR.d && FR.d.frente) { var n2 = r.porFrente[FR.d.frente.id] || 0; FR.d.naoLidas = n2; var t = document.querySelector('[data-fra="conversas"]'); if (t) t.textContent = 'Conversas' + (n2 ? ' (' + n2 + ')' : ''); }
+    });
+  };
+  function mvTelaConversas() {
+    $('conteudo').innerHTML = '<h1>Conversas</h1><p class="sub-tit">Os grupos de que você participa, de todas as áreas. As mensagens novas aparecem primeiro.</p><div id="mvcv"><p class="carregando">Carregando as conversas...</p></div>';
+    chamar('cvMinhas', [S.email, S.token], function (r) {
+      var el = $('mvcv'); if (!el || MV.rota !== 'conversas') return;
+      if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      if (!r.grupos.length) { el.innerHTML = '<div class="card"><p class="vazio">Você ainda não participa de nenhum grupo de conversa. Os grupos ficam dentro de cada frente ou setor (aba Conversas) e a coordenação inclui as pessoas.</p></div>'; return; }
+      var porArea = {}, ordem = [];
+      r.grupos.forEach(function (g) { if (!porArea[g.area]) { porArea[g.area] = []; ordem.push(g.area); } porArea[g.area].push(g); });
+      el.innerHTML = '<p class="vazio" style="margin:0 0 14px">Para incluir ou retirar pessoas de um grupo, abra o grupo e use <b>Editar grupo</b> (Gestão e coordenação da área). Grupo com uma pessoa só não é conversa: inclua a equipe.</p>' +
+        ordem.map(function (a) {
+          return '<div class="mvrh-box" style="margin-bottom:16px"><h3>' + mvIc(MV_MOD[a] ? MV_MOD[a][0] : 'conversa') + esc(porArea[a][0].areaNome) + '</h3>' + porArea[a].map(function (g) {
+            return '<div class="mvrh-linha" data-mvcv="' + esc(a) + '|' + esc(g.id) + '"><span class="mv-ico ' + (g.tipo === 'Coordenação' ? 't-rosa' : 't-lilas') + '">' + mvIc(g.tipo === 'Coordenação' ? 'escudo' : 'pessoas') + '</span><span style="min-width:0"><b>' + esc(g.nome) + '</b>' +
+              '<small>' + esc(g.n + ' pessoa(s)' + (g.souMembro ? '' : ' · você vê como Gestão')) + (g.ultima ? ' · ' + esc(g.ultima.nome + ': ' + g.ultima.txt) : ' · sem mensagens') + '</small>' +
+              (g.sozinho ? '<small style="color:#c0392b">Só uma pessoa no grupo: ninguém mais vê estas mensagens.</small>' : '') + '</span>' +
+              (g.naoLidas ? '<span class="cv-badge" style="margin-left:auto;background:var(--mv-rosa);color:var(--mv-roxo-1);font-weight:700;border-radius:10px;padding:1px 8px">' + g.naoLidas + '</span>' : mvIc('seta', 'mv-seta-d')) + '</div>';
+          }).join('') + '</div>';
+        }).join('');
+      el.querySelectorAll('[data-mvcv]').forEach(function (b) { b.onclick = function () {
+        var p = b.getAttribute('data-mvcv').split('|');
+        $('mvcv').innerHTML = '<div class="card" id="mvcv-g"></div>';
+        CV.area = p[0]; CV.el = 'mvcv-g';
+        cvAbrirGrupo(p[1]);
+      }; });
+    });
+  }
+
+   
+  var MVRS = { d: null, busca: '', filtro: 'Ativa' };
+  MVRH_SECOES[3][1].splice(4, 0, ['saidas', 'alerta', 'Saídas e situação da equipe']);
+  MVRH_TIT.saidas = ['Saídas e situação da equipe', 'Pedidos e processos de desligamento, quem ainda está ativo e a situação de cada pessoa nas equipes. Os botões gravam direto nas planilhas do RH.'];
+  MV_IC.alerta = '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>';
+  var mvrhIrBase = mvrhIr;
+  mvrhIr = function (k) {
+    if (k !== 'saidas') return mvrhIrBase(k);
+    MVRH.sec = k; if (window.cvParar) cvParar();
+    var el = $('mvrh-corpo'); if (!el) return;
+    mvrhNav();
+    el.innerHTML = mvrhCab() + '<div id="rh-msg"></div><div id="mvrs"><p class="carregando">Lendo as planilhas do RH...</p></div>';
+    mvrsCarregar();
+  };
+  function mvrsCarregar() {
+    chamar('rhsDados', [S.email, S.token], function (r) {
+      if (!$('mvrs') || MVRH.sec !== 'saidas') return;
+      if (!r.ok) { $('mvrs').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      MVRS.d = r; MVRH.saidas = r.abertos + r.ativas; mvrhNav(); mvrsDesenhar();
+    });
+  }
+  function mvrsOnde(x) {
+    var l = [];
+    x.equipe.forEach(function (e) { l.push('Equipe ' + e.area + (e.funcao ? ' (' + e.funcao + ')' : '')); });
+    if (x.validacao) l.push('Validação da equipe');
+    if (x.acessos.length) l.push('Acesso ao MAP OS (' + x.acessos.join(', ') + ')');
+    return l;
+  }
+  function mvrsDesenhar() {
+    var d = MVRS.d, el = $('mvrs');
+    var ativas = d.casos.filter(function (x) { return x.aindaAtiva; }), abertos = d.casos.filter(function (x) { return x.aberto; });
+    var h = '<div class="nums" style="grid-template-columns:repeat(3,1fr)"><div class="num"><b>' + abertos.length + '</b><span>Desligamentos em aberto (o RH não finalizou)</span></div>' +
+      '<div class="num"><b>' + ativas.length + '</b><span>Com desligamento, mas ainda ativas no sistema</span></div>' +
+      '<div class="num"><b>' + d.equipe.filter(function (p) { return p.situacao === 'Ativa'; }).length + '</b><span>Pessoas ativas nas equipes (recebem o lembrete semanal)</span></div></div>';
+    
+    h += '<div class="mvrh-box" style="margin-bottom:18px"><h3>' + mvIc('alerta') + 'Saíram, mas continuam ativas no sistema</h3>' +
+      '<p class="vazio" style="margin:-4px 0 8px">Essas pessoas têm pedido ou processo de desligamento e ainda recebem o lembrete do relatório semanal. O botão tira a pessoa da equipe, da validação e do acesso ao MAP OS de uma vez.</p>' +
+      (ativas.length ? ativas.map(function (x) {
+        return '<div class="mvrh-linha" style="cursor:default;flex-wrap:wrap"><span class="mv-ico t-rosa">' + mvIc('perfil') + '</span><span style="flex:1;min-width:220px"><b>' + esc(x.nome) + '</b><small>' + esc(x.id + ' · ' + x.origem + ' · ' + x.situacao + (x.data ? ' · ' + x.data : '')) + '</small>' +
+          '<small>Ainda em: ' + esc(mvrsOnde(x).join(' · ')) + '</small></span><button class="btn pq" data-rsret="' + esc(x.chave) + '">Retirar da equipe e dos lembretes</button></div>';
+      }).join('') : '<p class="vazio">Ninguém com desligamento está ativo no sistema.</p>') + '</div>';
+    
+    h += '<div class="mvrh-box" style="margin-bottom:18px"><h3>' + mvIc('relogio') + 'Pedidos e processos de desligamento</h3>' +
+      '<div class="botoes" style="margin:0 0 8px"><select id="rs-fc" style="max-width:230px"><option value="abertos">Só os em aberto</option><option value="todos">Todos</option></select></div>' +
+      (function () {
+        var l = d.casos.filter(function (x) { return MVRS.fc === 'todos' || x.aberto; });
+        if (!l.length) return '<p class="vazio">Nenhum desligamento em aberto.</p>';
+        return '<div class="tab-wrap"><table><thead><tr><th>Pessoa</th><th>Origem</th><th>Data</th><th>Situação</th><th></th></tr></thead><tbody>' + l.map(function (x) {
+          var acao = '';
+          if (x.chave.indexOf('D:') === 0) acao = '<select data-rsdes="' + esc(x.id) + '">' + d.situacoesDes.map(function (s) { return '<option' + (s === x.situacao ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' + (x.prazo ? '<small style="display:block;color:var(--texto-suave)">Repasse até ' + esc(x.prazo) + (x.prazoRH ? ' · conferência até ' + esc(x.prazoRH) : '') + '</small>' : '');
+          else if (x.aberto) acao = '<button class="btn pq" data-rssol="' + esc(x.id) + '" data-ok="1">Aprovar (abre o desligamento)</button> <button class="btn pq claro" data-rssol="' + esc(x.id) + '" data-ok="0">Recusar</button>';
+          else acao = esc(x.situacao);
+          return '<tr><td><b>' + esc(x.nome) + '</b><br><small>' + esc(x.tipo + (x.projeto ? ' · ' + x.projeto : '')) + '</small></td><td>' + esc(x.origem) + '<br><small>' + esc(x.id) + '</small></td><td>' + esc(x.data) + '</td><td>' +
+            '<span class="selo' + (x.aberto ? ' alerta' : ' ok') + '">' + (x.aberto ? 'Em aberto' : 'Finalizado') + '</span><br><small>' + esc(x.situacao) + '</small></td><td>' + acao + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      })() + '</div>';
+    
+    var q = MVRS.busca, f = MVRS.filtro;
+    var eq = d.equipe.filter(function (p) { return (!f || p.situacao === f) && (!q || (p.nome + ' ' + p.email + ' ' + p.areaNome + ' ' + p.funcao + ' ' + p.mat).toLowerCase().indexOf(q) >= 0); });
+    h += '<div class="mvrh-box"><h3>' + mvIc('pessoas') + 'Situação de cada pessoa nas equipes</h3>' +
+      '<p class="vazio" style="margin:-4px 0 8px">Só quem está como <b>Ativa</b> recebe o lembrete do relatório semanal. Mude a situação aqui e a planilha da equipe é atualizada na hora.</p>' +
+      '<div class="botoes" style="margin:0 0 8px"><input type="text" id="rs-b" placeholder="Buscar nome, e-mail, área ou matrícula" style="max-width:320px" value="' + esc(q) + '">' +
+      '<select id="rs-f" style="max-width:200px"><option value="">Todas as situações</option>' + d.situacoesEquipe.map(function (s) { return '<option' + (s === f ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></div>' +
+      (eq.length ? '<div class="tab-wrap"><table><thead><tr><th>Pessoa</th><th>Equipe · função</th><th>Desde</th><th>Situação</th></tr></thead><tbody>' + eq.slice(0, 400).map(function (p) {
+        return '<tr><td><b>' + esc(p.nome) + '</b><br><small>' + esc(p.email + (p.mat ? ' · ' + p.mat : '')) + '</small></td><td>' + esc(p.areaNome) + '<br><small>' + esc(p.funcao) + '</small></td><td>' + esc(p.entrou) + '</td><td>' +
+          '<select data-rseq="' + p.linha + '" data-em="' + esc(p.email) + '">' + d.situacoesEquipe.map(function (s) { return '<option' + (s === p.situacao ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></td></tr>';
+      }).join('') + '</tbody></table></div>' + (eq.length > 400 ? '<p class="vazio">Mostrando 400 de ' + eq.length + '. Use a busca.</p>' : '') : '<p class="vazio">Ninguém nesta lista.</p>') + '</div>';
+    el.innerHTML = h;
+    var fc = $('rs-fc'); fc.value = MVRS.fc || 'abertos'; fc.onchange = function () { MVRS.fc = this.value; mvrsDesenhar(); };
+    $('rs-b').onchange = function () { MVRS.busca = this.value.toLowerCase().trim(); mvrsDesenhar(); };
+    $('rs-f').onchange = function () { MVRS.filtro = this.value; mvrsDesenhar(); };
+    el.querySelectorAll('[data-rsret]').forEach(function (b) { b.onclick = function () {
+      var x = d.casos.filter(function (c) { return c.chave === b.getAttribute('data-rsret'); })[0];
+      if (!confirm('Retirar ' + x.nome + ' da equipe, da validação e do acesso ao MAP OS?\n\nEla deixa de receber o lembrete do relatório semanal. O histórico fica guardado.')) return;
+      b.disabled = true;
+      chamar('rhsRetirar', [S.email, S.token, x.chave], function (r) {
+        if (!r.ok) { b.disabled = false; return rhMsg('erro', r.erro); }
+        rhMsg('ok', x.nome + ' retirada: ' + r.equipe + ' equipe(s), ' + r.validacao + ' validação(ões), ' + r.acessos + ' acesso(s).'); mvrsCarregar();
+      });
+    }; });
+    el.querySelectorAll('[data-rsdes]').forEach(function (s) { s.onchange = function () {
+      var id = s.getAttribute('data-rsdes'), v = s.value; s.disabled = true;
+      chamar('rhsDesSituacao', [S.email, S.token, id, v], function (r) {
+        s.disabled = false;
+        if (!r.ok) return rhMsg('erro', r.erro);
+        rhMsg('ok', 'Desligamento ' + id + ' agora está como "' + v + '" na planilha.'); mvrsCarregar();
+      });
+    }; });
+    el.querySelectorAll('[data-rssol]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-rssol'), ok = b.getAttribute('data-ok') === '1', parecer = '';
+      if (ok) { if (!confirm('Aprovar o pedido ' + id + '? O sistema abre o processo de desligamento e avisa a pessoa e a coordenação.')) return; }
+      else { parecer = prompt('Motivo da recusa (a pessoa recebe esta resposta):') || ''; if (parecer.trim().length < 5) return alert('Escreva o motivo da recusa.'); }
+      b.disabled = true;
+      chamar('solRhDecidir', [S.email, S.token, id, ok, parecer, {}], function (r) {
+        b.disabled = false;
+        if (!r.ok) return rhMsg('erro', r.erro);
+        rhMsg('ok', 'Pedido ' + id + (ok ? ' aprovado' + (r.resultado ? ': desligamento ' + r.resultado + ' aberto.' : '.') : ' recusado.')); mvrsCarregar();
+      });
+    }; });
+    el.querySelectorAll('[data-rseq]').forEach(function (s) { s.onchange = function () {
+      var v = s.value; s.disabled = true;
+      chamar('rhsEquipeSituacao', [S.email, S.token, s.getAttribute('data-rseq'), s.getAttribute('data-em'), v], function (r) {
+        s.disabled = false;
+        if (!r.ok) return rhMsg('erro', r.erro);
+        var p = d.equipe.filter(function (x) { return String(x.linha) === s.getAttribute('data-rseq'); })[0]; if (p) p.situacao = v;
+        rhMsg('ok', 'Situação atualizada para "' + v + '".');
+      });
+    }; });
+  }
+  
+  var mvrhInicioBase = mvrhInicio;
+  mvrhInicio = function () {
+    mvrhInicioBase();
+    if (MVRH.saidasLendo) return;
+    MVRH.saidasLendo = true;
+    chamar('rhsDados', [S.email, S.token], function (r) {
+      MVRH.saidasLendo = false;
+      if (!r || !r.ok) return;
+      MVRS.d = r; MVRH.saidas = r.abertos + r.ativas; mvrhNav();
+      var box = document.querySelector('#mvrh-corpo .mvrh-box'); if (!box || MVRH.sec !== 'inicio' || !(r.abertos || r.ativas)) return;
+      var vazio = box.querySelector('.vazio'); if (vazio) vazio.remove();
+      box.querySelector('h3').insertAdjacentHTML('afterend', '<div class="mvrh-linha" data-mvrhgo="saidas"><span class="mv-ico t-rosa">' + mvIc('alerta') + '</span><span><b>' + r.abertos + ' desligamento(s) em aberto' + (r.ativas ? ' · ' + r.ativas + ' pessoa(s) que saíram ainda ativas' : '') + '</b><small>Saídas e situação da equipe</small></span>' + mvIc('seta', 'mv-seta-d') + '</div>');
+      mvrhLigarInicio();
+    });
+  };
 </script>
 </body>
 </html>
