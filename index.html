@@ -6557,6 +6557,160 @@
       });
     };
   }
+
+   
+  var MVL = { lista: null, aberto: null };
+  function mvCopiar(txt, b) {
+    var ok = function () { if (b) { var t = b.textContent; b.textContent = 'Copiado!'; setTimeout(function () { b.textContent = t; }, 1600); } };
+    var reserva = function () {
+      var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      var feito = false; try { feito = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      if (feito) ok(); else prompt('Copie o texto abaixo (Ctrl+C):', txt);
+    };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(ok, reserva); return; } } catch (e) {}
+    reserva();
+  }
+  
+  var mvrDesenharBase = mvrDesenhar;
+  mvrDesenhar = function () {
+    mvrDesenharBase();
+    var b = $('mvr-postar'); if (!b) return;
+    var card = b.closest('.card'), s = MVR.sel;
+    var hoje = new Date(Date.now() + 7 * 86400000), dv = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '-' + ('0' + hoje.getDate()).slice(-2);
+    card.insertAdjacentHTML('afterend', '<details class="pend" id="mvl-criar"' + (MVL.criarAberto ? ' open' : '') + '><summary>Criar lote para a equipe enviar por e-mail (' + esc(s ? mvrNomeSel(s) : 'Todos os membros') + ')</summary>' +
+      '<p style="font-size:13px;margin:6px 0 10px">O sistema separa quem <b>ainda não usa a área do membro e ainda não foi convidado</b> neste público (sem menores e sem quem não tem e-mail) e divide em blocos pequenos. A pessoa responsável envia cada bloco pela conta do MAP, com cópia oculta, e marca como enviado. Não gasta o limite de e-mails do sistema.</p>' +
+      '<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' +
+      '<label style="font-size:13px">Quem vai enviar (e-mail de acesso ao MAP OS)<input type="email" id="mvl-resp" placeholder="pessoa@..." value="' + esc(MVL.resp || S.email) + '"></label>' +
+      '<label style="font-size:13px">Conta do MAP que envia<input type="email" id="mvl-conta" list="mvl-contas" placeholder="ex.: equipe do MAP" value="' + esc(MVL.conta || '') + '"><datalist id="mvl-contas"><option value="movimentoarmypower@gmail.com"></option></datalist></label>' +
+      '<label style="font-size:13px">Quantas pessoas neste lote<input type="number" id="mvl-qtd" min="1" max="1000" value="200"></label>' +
+      '<label style="font-size:13px">Pessoas por bloco (cópia oculta)<input type="number" id="mvl-bloco" min="10" max="90" value="50"></label>' +
+      '<label style="font-size:13px">Prazo<input type="date" id="mvl-prazo" value="' + dv + '"></label></div>' +
+      '<label style="font-size:13px;display:block;margin-top:8px">Assunto<input type="text" id="mvl-assunto" maxlength="120" value="Sua área de membro no MAP está pronta"></label>' +
+      '<label style="font-size:13px;display:block;margin-top:8px">Texto do e-mail (deixe <b>{LINK}</b> onde entra o link da Porta de Entrada; cada bloco recebe o seu)<textarea id="mvl-texto" rows="9"></textarea></label>' +
+      '<div class="botoes" style="gap:8px;margin-top:8px"><button class="btn" type="button" id="mvl-criar-b">Criar lote</button><button class="btn claro" type="button" data-mvgo="envios">Ver lotes de envio</button></div><div id="mvl-msg"></div></details>');
+    $('mvl-texto').value = MVL.texto || 'Olá!\n\nVocê faz parte do MAP – Movimento Army Power. Obrigada por estar com a gente.\n\nO MAP evoluiu e investiu em ferramentas para cuidar melhor de cada membro. Agora você tem uma área só sua na nossa Porta de Entrada. Por lá você:\n• vê os benefícios, turmas e projetos abertos e faz seus pedidos;\n• acompanha suas inscrições e atendimentos;\n• recebe os avisos do MAP para a sua região.\n\nVocê não precisa acompanhar grupos de WhatsApp para usar os benefícios: é só entrar pela sua área sempre que precisar.\n\nComo entrar:\n1. Abra {LINK}\n2. Toque em "Já sou do MAP" e depois em "Minha área".\n3. Digite o e-mail do seu cadastro no MAP e o código que chegar na sua caixa de entrada.\n\nCom carinho,\nEquipe MAP – Movimento Army Power\n\nSe não quiser mais receber nossos e-mails, responda esta mensagem com a palavra SAIR.';
+    $('mvl-criar').addEventListener('toggle', function () { MVL.criarAberto = $('mvl-criar').open; });
+    document.querySelectorAll('#mvl-criar [data-mvgo]').forEach(function (x) { x.onclick = function () { ir('envios'); }; });
+    $('mvl-criar-b').onclick = function () {
+      var bt = this, s = MVR.sel;
+      var d = { regiao: s && s.tipo === 'reg' ? s.nome : '', estado: s && s.tipo === 'uf' ? s.nome : '', pais: s && s.tipo === 'pais' ? s.nome : '',
+        resp: $('mvl-resp').value.trim(), conta: $('mvl-conta').value.trim(), qtd: Number($('mvl-qtd').value), bloco: Number($('mvl-bloco').value),
+        prazo: $('mvl-prazo').value ? $('mvl-prazo').value.split('-').reverse().join('/') : '', assunto: $('mvl-assunto').value.trim(), texto: $('mvl-texto').value };
+      MVL.resp = d.resp; MVL.conta = d.conta; MVL.texto = d.texto;
+      if (!confirm('Criar um lote de até ' + d.qtd + ' pessoas de ' + (s ? mvrNomeSel(s) : 'todos os membros') + ' para ' + d.resp + ' enviar pela conta ' + d.conta + '?')) return;
+      bt.disabled = true; $('mvl-msg').innerHTML = '<div class="msg ok" style="margin-top:10px">Montando o lote...</div>';
+      chamar('jodLoteCriar', [S.email, S.token, d], function (r) {
+        bt.disabled = false;
+        if (!r.ok) { $('mvl-msg').innerHTML = '<div class="msg erro" style="margin-top:10px">' + esc(r.erro) + '</div>'; return; }
+        $('mvl-msg').innerHTML = '<div class="msg ok" style="margin-top:10px"><b>Lote ' + esc(r.id) + ' criado</b>: ' + r.pessoas + ' pessoa(s) em ' + r.blocos + ' bloco(s). ' + (d.resp !== S.email ? 'A pessoa responsável recebeu um aviso por e-mail. ' : '') + '<a href="#" id="mvl-ver">Abrir o lote</a></div>';
+        $('mvl-ver').onclick = function (e) { e.preventDefault(); MVL.aberto = r.id; ir('envios'); };
+        if (typeof MVM !== 'undefined' && $('mvm-c')) mvmCarregar();
+      });
+    };
+  };
+
+  
+  var mvIrLotes = window.ir;
+  window.ir = function (v) {
+    if (v !== 'envios') return mvIrLotes(v);
+    mvMenuAbrir(false); MV.rota = v; if (window.cvParar) cvParar(); window.scrollTo(0, 0);
+    mvTelaEnvios(); mvMarcar('comunicacao'); $('mv-titulo').innerHTML = 'Lotes de envio<small>Central de Gestão do Movimento Army Power</small>';
+  };
+  var mvTelaComunicacaoBase = mvTelaComunicacao;
+  mvTelaComunicacao = function () {
+    mvTelaComunicacaoBase();
+    var g = document.querySelector('#conteudo .mv-cat');
+    if (g && (S.dados.gestao || S.dados.areas.indexOf('porta-jod') >= 0 || MVL.meus)) {
+      g.insertAdjacentHTML('beforeend', mvAtalhoCard('envios', 'enviar', 't-amarelo', 'Lotes de envio', 'E-mails para membros enviados pela equipe, em blocos, pelas contas do MAP.' + (MVL.meus ? ' Você tem ' + MVL.meus + ' bloco(s) para enviar.' : '')));
+      g.lastElementChild.onclick = function () { ir('envios'); };
+    }
+  };
+  function mvTelaEnvios() {
+    $('conteudo').innerHTML = '<h1>Lotes de envio</h1><p class="sub-tit">E-mails para membros, enviados pela equipe em blocos pequenos, pelas contas do MAP.</p><div id="mvl-c"><p class="carregando">Carregando...</p></div>';
+    if (MVL.aberto) return mvlAbrir(MVL.aberto);
+    chamar('jodLotes', [S.email, S.token], function (r) {
+      var el = $('mvl-c'); if (!el || MV.rota !== 'envios') return;
+      if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      MVL.lista = r; MVL.meus = r.meusPendentes;
+      if (!r.lotes.length) { el.innerHTML = '<div class="card"><p class="vazio">' + (r.podeCriar ? 'Nenhum lote ainda. Para criar, vá em Porta JOD › Inteligência regional, escolha a região e use "Criar lote para a equipe enviar".' : 'Você não tem lotes de envio.') + '</p></div>'; return; }
+      el.innerHTML = '<div class="mv-cat">' + r.lotes.map(function (l) {
+        var pct = l.blocos ? Math.round(100 * l.blocosEnviados / l.blocos) : 0;
+        return '<div class="card" style="padding:16px;cursor:pointer" data-mvl="' + esc(l.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><b style="color:var(--mv-roxo-1)">' + esc(l.id) + ' · ' + esc(l.publico) + '</b><span class="selo' + (l.situacao === 'Concluído' ? ' ok' : l.situacao === 'Cancelado' ? ' ruim' : '') + '">' + esc(l.situacao) + '</span></div>' +
+          '<small style="color:var(--texto-suave)">Envia: ' + esc(l.resp) + (l.meu ? ' (você)' : '') + ' · pela conta ' + esc(l.conta) + (l.prazo ? ' · prazo ' + esc(l.prazo) : '') + '</small>' +
+          '<div style="height:6px;background:#efe6f3;border-radius:6px;margin:10px 0 6px;overflow:hidden"><div style="height:6px;width:' + Math.max(2, pct) + '%;background:var(--mv-roxo-2)"></div></div>' +
+          '<small>' + l.blocosEnviados + ' de ' + l.blocos + ' blocos enviados · ' + l.enviados + ' de ' + l.pessoas + ' pessoas · ' + l.cliques + ' clique(s) no link · <b>' + l.entraram + ' entraram na área depois</b></small></div>';
+      }).join('') + '</div>';
+      el.querySelectorAll('[data-mvl]').forEach(function (c) { c.onclick = function () { mvlAbrir(c.getAttribute('data-mvl')); }; });
+    });
+  }
+  function mvlAbrir(id) {
+    MVL.aberto = id;
+    var el = $('mvl-c'); if (!el) return;
+    el.innerHTML = '<p class="carregando">Abrindo o lote...</p>';
+    chamar('jodLoteAbrir', [S.email, S.token, id], function (r) {
+      var el2 = $('mvl-c'); if (!el2 || MV.rota !== 'envios') return;
+      MVL.aberto = null;
+      if (!r.ok) { el2.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div><button class="btn claro" type="button" onclick="ir(\'envios\')">Voltar</button>'; return; }
+      MVL.d = r;
+      var l = r.lote, aberto = l.situacao === 'Aberto';
+      var h = '<button class="btn pq claro" type="button" id="mvl-voltar">‹ Todos os lotes</button>' +
+        '<div class="card" style="padding:18px;margin:12px 0"><h2 style="margin:0 0 4px">' + esc(l.id) + ' · ' + esc(l.publico) + '</h2><p style="margin:0;font-size:13px;color:var(--texto-suave)">' + l.pessoas + ' pessoas · envia ' + esc(l.resp) + ' pela conta <b>' + esc(l.conta) + '</b>' + (l.prazo ? ' · prazo ' + esc(l.prazo) : '') + ' · ' + esc(l.situacao) + '</p>' +
+        '<div class="mvrh-box" style="margin:14px 0 0"><h3>' + mvIc('lista') + 'Como enviar cada bloco</h3><ol style="margin:6px 0 0 18px;padding:0;font-size:14px;line-height:1.7">' +
+        '<li>Entre no Gmail da conta <b>' + esc(l.conta) + '</b> e abra um <b>novo e-mail</b>.</li>' +
+        '<li>No campo <b>Para</b>, coloque <b>' + esc(r.emailMap) + '</b> (é a cópia que comprova o envio).</li>' +
+        '<li>Clique em <b>Cco</b> e cole os e-mails do bloco (botão "Copiar e-mails"). <b>Nunca</b> cole no Para ou no Cc: ninguém pode ver o e-mail de outra pessoa.</li>' +
+        '<li>Copie o <b>assunto</b> e o <b>texto</b> do mesmo bloco. Não apague o código do assunto nem troque o link.</li>' +
+        '<li>Envie e toque em <b>"Marquei como enviado"</b> neste bloco.</li></ol>' +
+        '<p style="font-size:13px;margin:10px 0 0;color:#8a5a00">Cuidado com o limite do Gmail: no máximo <b>8 blocos por conta por dia</b> (cerca de 400 pessoas). Se o Gmail avisar sobre limite, pare e continue no dia seguinte.</p></div></div>';
+      h += '<div class="mv-cat" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">' + r.blocos.map(function (b) {
+        var cor = b.situacao === 'Conferido' ? ' ok' : b.situacao === 'Enviado' ? ' ok' : b.situacao === 'Cancelado' ? ' ruim' : ' alerta';
+        var acoes = '';
+        if (aberto && b.situacao === 'Pendente' && (r.souResp || r.gestao)) acoes += '<button class="btn pq" type="button" data-mvlb="' + b.n + '" data-a="enviado">Marquei como enviado</button>';
+        if (aberto && b.situacao === 'Enviado' && (r.souResp || r.gestao)) acoes += '<button class="btn pq claro" type="button" data-mvlb="' + b.n + '" data-a="desfazer">Desfazer</button>';
+        if (aberto && b.situacao === 'Enviado' && r.gestao) acoes += '<button class="btn pq" type="button" data-mvlb="' + b.n + '" data-a="conferido">Conferi na caixa do MAP</button>';
+        return '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="color:var(--mv-roxo-1)">Bloco ' + b.n + ' · ' + esc(b.codigo) + '</b><span class="selo' + cor + '">' + esc(b.situacao) + '</span></div>' +
+          '<small style="color:var(--texto-suave)">' + b.emails.length + ' e-mails' + (b.enviado ? ' · enviado em ' + esc(b.enviado) + (b.por ? ' por ' + esc(b.por) : '') : '') + ' · ' + b.cliques + ' clique(s) · ' + b.entraram + ' entraram na área</small>' +
+          (b.situacao !== 'Cancelado' ? '<div class="botoes" style="gap:6px;margin:10px 0 0"><button class="btn pq claro" type="button" data-mvlc="emails" data-b="' + b.n + '">Copiar e-mails (Cco)</button><button class="btn pq claro" type="button" data-mvlc="assunto" data-b="' + b.n + '">Copiar assunto</button><button class="btn pq claro" type="button" data-mvlc="texto" data-b="' + b.n + '">Copiar texto</button></div>' : '') +
+          (acoes ? '<div class="botoes" style="gap:6px;margin:8px 0 0">' + acoes + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+      if (r.gestao && aberto) h += '<div class="botoes" style="margin-top:16px"><button class="btn claro" type="button" id="mvl-cancelar">Cancelar o lote (libera quem ainda não recebeu)</button></div>';
+      h += '<p class="vazio" style="margin-top:14px">"Entraram na área" conta quem entrou na área do membro depois do envio do bloco. Ver quem abriu o e-mail não é possível de forma confiável: o Gmail e o iPhone bloqueiam ou abrem as imagens sozinhos. Por isso medimos o clique no link e a entrada na área.</p>';
+      el2.innerHTML = h;
+      $('mvl-voltar').onclick = function () { ir('envios'); };
+      el2.querySelectorAll('[data-mvlc]').forEach(function (x) { x.onclick = function () {
+        var b = MVL.d.blocos.filter(function (y) { return y.n === Number(x.getAttribute('data-b')); })[0], t = x.getAttribute('data-mvlc');
+        mvCopiar(t === 'emails' ? b.emails.join(', ') : t === 'assunto' ? b.assunto : b.texto, x);
+      }; });
+      el2.querySelectorAll('[data-mvlb]').forEach(function (x) { x.onclick = function () {
+        x.disabled = true;
+        chamar('jodLoteBloco', [S.email, S.token, l.id, Number(x.getAttribute('data-mvlb')), x.getAttribute('data-a')], function (q) {
+          if (!q.ok) { x.disabled = false; return alert(q.erro); }
+          mvlAbrir(l.id);
+        });
+      }; });
+      if ($('mvl-cancelar')) $('mvl-cancelar').onclick = function () {
+        if (!confirm('Cancelar o lote ' + l.id + '? Quem ainda não recebeu volta a ficar disponível para outros convites.')) return;
+        chamar('jodLoteCancelar', [S.email, S.token, l.id], function (q) { if (!q.ok) return alert(q.erro); mvlAbrir(l.id); });
+      };
+    });
+  }
+  
+  var mvInicioLotes = window.telaInicio;
+  window.telaInicio = function () {
+    mvInicioLotes();
+    var usar = function (r) {
+      if (!r || !r.ok) return;
+      MVL.meus = r.meusPendentes;
+      var ola = document.querySelector('#conteudo .mv-ola');
+      if (!r.meusPendentes || !ola || MV.rota !== 'inicio' && MV.rota) return;
+      ola.insertAdjacentHTML('afterend', '<button type="button" class="card" id="mvl-aviso" style="display:block;width:100%;text-align:left;cursor:pointer;padding:14px 18px;margin:0 0 14px;border:2px solid var(--mv-amarelo,#F9D80D);background:#fffbe6">' +
+        '<b>Você tem ' + r.meusPendentes + ' bloco(s) de e-mail para enviar</b><br><small>Lotes de envio do MAP · toque para ver o passo a passo</small></button>');
+      $('mvl-aviso').onclick = function () { ir('envios'); };
+    };
+    if (MVL.inicio && Date.now() - MVL.inicio.em < 600000) return usar(MVL.inicio.r);
+    chamar('jodLotes', [S.email, S.token], function (r) { MVL.inicio = { r: r, em: Date.now() }; usar(r); });
+  };
 </script>
 </body>
 </html>
