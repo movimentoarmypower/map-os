@@ -6938,6 +6938,179 @@
     }; });
     document.querySelectorAll('#rtj-area .mvrh-box').forEach(rtjLigarLinhas);
   }
+
+   
+  (function () { var st = document.createElement('style'); st.textContent = '#rsl-area button{font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:10px;border:1px solid var(--mv-roxo-2,#6b2fa0);background:#fff;color:var(--mv-roxo-2,#6b2fa0);cursor:pointer}#rsl-area input{font:inherit;font-size:13px;padding:7px 10px;border:1px solid #d9cfe6;border-radius:10px;background:#fff}#rtj-area .rsl-sel select{margin:0}'; document.head.appendChild(st); })();
+  var RSL = { d: null, carregando: false, espera: [] };
+  var RSL_SIT_JOD = ['Novo', 'Contato feito', 'Em andamento', 'Sala de espera', 'Realizada', 'Negada', 'Arquivo histórico', 'Desistiu', 'Concluído'];
+  MVRH_SECOES[2][1].splice(1, 0, ['preench', 'escudo', 'Vagas preenchidas']);
+  MVRH_TIT.preench = ['Vagas preenchidas', 'Quantas vagas de cada publicação já foram preenchidas, por quem, e o histórico das vagas que existiram.'];
+  function rslCarregar(fn, forcar) {
+    if (RSL.d && !forcar) return fn && fn(RSL.d);
+    if (fn) RSL.espera.push(fn);
+    if (RSL.carregando) return;
+    RSL.carregando = true;
+    chamar('rslDados', [S.email, S.token], function (r) {
+      RSL.carregando = false;
+      if (r && r.ok) RSL.d = r;
+      var l = RSL.espera; RSL.espera = [];
+      l.forEach(function (f) { try { f(RSL.d, r); } catch (e) {} });
+    });
+  }
+  function rslJodPorCod(cod) { var l = (RSL.d && RSL.d.jod) || []; for (var i = 0; i < l.length; i++) if (l[i].cod === cod) return l[i]; return null; }
+  function rslChaveAnt(p, c) { return 'ANT:' + p.ch + ':' + c.d; }
+  function rslRecrutadores() {
+    var vist = {}, l = [];
+    var add = function (n) { n = String(n || '').trim(); if (n && !vist[n]) { vist[n] = 1; l.push(n); } };
+    if (RSL.d) { add(RSL.d.eu); RSL.d.jod.forEach(function (x) { add(x.ini); }); Object.keys(RSL.d.ant).forEach(function (k) { add(RSL.d.ant[k].ini); }); }
+    return l;
+  }
+  
+  function rslBlocoCand(p, c) {
+    if (!RSL.d) return '<div class="rsl-sel" data-rslpend="1" style="font-size:12px;color:var(--texto-suave);margin-top:6px">Carregando a seleção...</div>';
+    var jod = c.k ? rslJodPorCod(c.k) : null, ant = jod ? null : RSL.d.ant[rslChaveAnt(p, c)] || {};
+    var sit = jod ? jod.sit : (ant.sit || ''), ini = jod ? jod.ini : (ant.ini || ''), fim = jod ? jod.fim : ant.fim, fimEm = jod ? jod.fimEm : ant.fimEm;
+    var ops = jod ? RSL_SIT_JOD : [''].concat(RSL.d.situacoesAnt);
+    var id = 'rsl-' + Math.random().toString(36).slice(2, 9);
+    return '<div class="rsl-sel" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:rgba(120,60,170,.06)" data-rslp="' + esc(p.ch) + '" data-rsld="' + esc(c.d) + '" data-rslk="' + esc(c.k || '') + '">' +
+      '<b style="font-size:12px">Seleção</b><select id="' + id + '-s" style="width:auto;min-width:150px">' + ops.map(function (o) { return '<option value="' + esc(o) + '"' + (o === sit ? ' selected' : '') + '>' + esc(o || 'Sem situação') + '</option>'; }).join('') + '</select>' +
+      '<label style="font-size:12px;display:flex;gap:4px;align-items:center;margin:0">Iniciado por<input id="' + id + '-r" list="rsl-recr" value="' + esc(ini) + '" placeholder="quem recrutou" style="width:170px;margin:0"></label>' +
+      '<button type="button" data-rslsalvar="' + id + '">Salvar</button>' +
+      (fim ? '<small style="flex-basis:100%">Finalizada por ' + esc(fim) + (fimEm ? ' em ' + esc(fimEm) : '') + '</small>' : '') +
+      (jod && jod.h && jod.h.length ? '<details style="flex-basis:100%;font-size:12px"><summary>Quem mexeu (' + jod.h.length + ')</summary>' + jod.h.map(function (h) { return esc(h.em) + ' · ' + esc(h.quem) + ' · ' + esc(h.acao); }).join('<br>') + '</details>' : '') +
+      '</div>';
+  }
+  var rtjLinhasBase8 = rtjLinhas;
+  rtjLinhas = function (itens) {
+    var h = rtjLinhasBase8(itens), div = document.createElement('div'); div.innerHTML = h;
+    var linhas = div.querySelectorAll(':scope > .mvrh-linha');
+    itens.forEach(function (x, i) { var l = linhas[i]; if (!l) return; var f = l.querySelector('[data-rtjform]'); if (f) f.insertAdjacentHTML('beforebegin', rslBlocoCand(x.p, x.c)); });
+    return div.innerHTML;
+  };
+  var rtjLigarLinhasBase8 = rtjLigarLinhas;
+  rtjLigarLinhas = function (box) {
+    rtjLigarLinhasBase8(box);
+    if (!$('rsl-recr')) document.body.insertAdjacentHTML('beforeend', '<datalist id="rsl-recr"></datalist>');
+    $('rsl-recr').innerHTML = rslRecrutadores().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+    if (box.querySelector('[data-rslpend]')) rslCarregar(function () {
+      if (MVRH.sec === 'arquivo') return rtjDesenhar();
+      var meses = {};
+      box.querySelectorAll('[data-rslpend]').forEach(function (el) { var dt = el.closest('[data-rtjmes]'); if (dt) meses[dt.getAttribute('data-rtjmes')] = dt; });
+      Object.keys(meses).forEach(function (k) { var bx = meses[k].querySelector('[data-rtjl]'); if (bx) { bx.innerHTML = rtjLinhas(RTJ.grupos[k] || []); rtjLigarLinhas(bx); } });
+    });
+    box.querySelectorAll('[data-rslsalvar]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-rslsalvar'), wrap = b.closest('.rsl-sel'), p = rtjPessoa(wrap.getAttribute('data-rslp')), dd = wrap.getAttribute('data-rsld'), k = wrap.getAttribute('data-rslk');
+      var sit = $(id + '-s').value, rec = $(id + '-r').value.trim();
+      b.disabled = true; b.textContent = 'Salvando...';
+      var fim = function (r) {
+        b.disabled = false; b.textContent = 'Salvar';
+        if (!r || !r.ok) { rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        rtjMsg('ok', 'Seleção de ' + (p.nome || 'pessoa') + ' salva.' + (sit === 'Realizada' ? ' Se a vaga chegou ao total publicado, ela sai do Portal de Oportunidades sozinha.' : ''));
+        rslCarregar(function () { var dt = wrap.closest('[data-rtjmes]'); if (dt) { var kk = dt.getAttribute('data-rtjmes'), bx = dt.querySelector('[data-rtjl]'); bx.innerHTML = rtjLinhas(RTJ.grupos[kk] || []); rtjLigarLinhas(bx); } rslResumoRecr(); }, true);
+      };
+      if (k) { var j = rslJodPorCod(k); if (!j) { fim({ ok: false, erro: 'Candidatura não encontrada. Atualize a página.' }); return; }
+        if (!sit) { fim({ ok: false, erro: 'Escolha a situação.' }); return; }
+        chamar('rslJodSalvar', [S.email, S.token, { linha: j.linha, cod: j.cod, sit: sit, recrutador: rec }], fim); }
+      else chamar('rslAntSalvar', [S.email, S.token, { k: 'ANT:' + p.ch + ':' + dd, ch: p.ch, nome: p.nome, data: dd, sit: sit, recrutador: rec }], fim);
+    }; });
+  };
+  
+  function rslResumoRecr() {
+    var box = $('rsl-recr-box'); if (!box || !RSL.d) return;
+    var R = {}, agora = Date.now();
+    var conta = function (quem, sit, dia) {
+      quem = String(quem || '').trim(); if (!quem) return;
+      var o = R[quem] = R[quem] || { ini: 0, and: 0, ok: 0, neg: 0, par: 0 };
+      o.ini++;
+      if (sit === 'Realizada' || sit === 'Concluído') o.ok++;
+      else if (sit === 'Negada' || sit === 'Arquivo histórico' || sit === 'Desistiu') o.neg++;
+      else { o.and++; var t = mvrhData(dia); if (t && agora - t > 15 * 86400000) o.par++; }
+    };
+    RSL.d.jod.forEach(function (x) { if (x.sit !== 'Novo' || x.ini) conta(x.ini, x.sit, x.d); });
+    Object.keys(RSL.d.ant).forEach(function (k) { var a = RSL.d.ant[k]; if (a.sit) conta(a.ini, a.sit, a.em); });
+    var nomes = Object.keys(R).sort(function (a, b) { return R[b].ini - R[a].ini; });
+    var semRec = RSL.d.jod.filter(function (x) { return !x.ini && x.sit === 'Novo'; }).length;
+    box.innerHTML = '<h3>' + mvIc('pessoas') + 'Seleção por quem recrutou</h3>' +
+      (nomes.length ? '<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">Quem iniciou</th><th>Iniciadas</th><th>Em andamento</th><th>Paradas há +15 dias</th><th>Realizadas</th><th>Negadas / arquivo</th></tr>' +
+        nomes.map(function (n) { var o = R[n]; return '<tr style="border-top:1px solid var(--borda)"><td>' + esc(n) + '</td><td style="text-align:center">' + o.ini + '</td><td style="text-align:center">' + o.and + '</td><td style="text-align:center;' + (o.par ? 'color:#c0392b;font-weight:700' : '') + '">' + o.par + '</td><td style="text-align:center">' + o.ok + '</td><td style="text-align:center">' + o.neg + '</td></tr>'; }).join('') + '</table></div>'
+        : '<p class="vazio">Ainda não há seleção registrada.</p>') +
+      (semRec ? '<p style="font-size:12px;margin:8px 0 0">' + semRec + ' candidatura(s) da Porta JOD ainda sem ninguém iniciando (situação "Novo").</p>' : '') +
+      '<p style="font-size:12px;color:var(--texto-suave);margin:6px 0 0">Para a Porta JOD, quem iniciou vem do que foi salvo, do onboarding aberto ou da primeira mudança registrada. "Paradas" são as que seguem em andamento há mais de 15 dias.</p>';
+  }
+  var rtjDesenharBase8 = rtjDesenhar;
+  rtjDesenhar = function () {
+    rtjDesenharBase8();
+    if (MVRH.sec !== 'traj') return;
+    var area = $('rtj-area'); if (!area) return;
+    var primeiro = area.querySelector('.mvrh-box');
+    if (primeiro) primeiro.insertAdjacentHTML('afterend', '<div class="mvrh-box" id="rsl-recr-box"><p class="carregando">Carregando a seleção por recrutador...</p></div>');
+    rslCarregar(function () { rslResumoRecr(); });
+  };
+  
+  var mvrhIrBase8 = mvrhIr;
+  window.mvrhIr = mvrhIr = function (k) {
+    if (k !== 'preench') return mvrhIrBase8(k);
+    MVRH.sec = k; if (window.cvParar) cvParar();
+    var el = $('mvrh-corpo'); if (!el) return;
+    mvrhNav();
+    el.innerHTML = mvrhCab() + '<div id="rtj-msg"></div><div id="rsl-area"><p class="carregando">Carregando as vagas...</p></div>';
+    rslCarregar(function (d, r) { if (MVRH.sec === 'preench') rslVagasTela(r); }, true);
+  };
+  function rslVagasTela(r) {
+    var el = $('rsl-area'); if (!el) return;
+    if (!RSL.d) { el.innerHTML = '<div class="msg erro" style="display:block">' + esc((r && r.erro) || 'Não foi possível carregar.') + '</div>'; return; }
+    var v = RSL.d.vagas;
+    var abertas = v.filter(function (x) { return x.status === 'Aberta'; }), pedidos = v.filter(function (x) { return x.status === 'Pedido'; });
+    var feitas = v.filter(function (x) { return x.sel === 'Vaga preenchida'; }).sort(function (a, b) { return mvrhData(b.em) - mvrhData(a.em); });
+    var outras = v.filter(function (x) { return x.status === 'Fechada' && x.sel !== 'Vaga preenchida'; });
+    var cartao = function (x, acao) {
+      var pct = x.qtd ? Math.min(100, Math.round(x.ok.length / x.qtd * 100)) : 0;
+      return '<div class="mvrh-linha" style="display:block;cursor:default"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:baseline"><b>' + esc(x.nome) + '</b><small>' + esc(x.id) + ' · ' + esc(x.projeto || '') + '</small>' +
+        (x.sel === 'Vaga preenchida' ? '<span class="selo ok">Vaga preenchida</span>' : '') + '</div>' +
+        '<div class="mvrh-barra" style="margin-top:6px"><span>' + x.ok.length + ' de ' + (x.qtd || '?') + ' preenchida(s)</span><i><b style="width:' + pct + '%;background:#1b7f4b"></b></i><span>' + pct + '%</span></div>' +
+        (x.ok.length ? '<small style="display:block">Pela seleção: ' + esc(x.ok.join(', ')) + '</small>' : '') +
+        (x.quem ? '<small style="display:block">Quem preencheu: ' + esc(x.quem) + (x.em ? ' · em ' + esc(x.em) : '') + '</small>' : '') +
+        (acao ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-rslq="' + esc(x.id) + '" placeholder="Nomes de quem entrou (se foi por fora da seleção)" style="flex:1;min-width:220px;margin:0"><button type="button" data-rslpre="' + esc(x.id) + '">Marcar como preenchida</button></div>' : '') + '</div>';
+    };
+    var h = '<div class="nums">' + [[abertas.length, 'Vagas abertas no Portal'], [feitas.length, 'Vagas preenchidas (histórico)'], [pedidos.length, 'Pedidos ainda não publicados']].map(function (x) { return '<div class="num"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>' +
+      '<p style="font-size:13px">Quando a quantidade de candidaturas "Realizada" chega ao total publicado, a vaga sai sozinha do Portal de Oportunidades e fica aqui como "Vaga preenchida", com os nomes. Você também pode marcar à mão.</p>' +
+      '<div class="mvrh-box"><h3>' + mvIc('maleta') + 'Abertas no Portal (' + abertas.length + ')</h3>' + (abertas.length ? abertas.map(function (x) { return cartao(x, true); }).join('') : '<p class="vazio">Nenhuma vaga aberta.</p>') + '</div>' +
+      (pedidos.length ? '<div class="mvrh-box"><h3>' + mvIc('enviar') + 'Pedidos de recrutamento ainda não publicados (' + pedidos.length + ')</h3>' + pedidos.map(function (x) { return cartao(x, true); }).join('') + '</div>' : '') +
+      '<div class="mvrh-box"><h3>' + mvIc('escudo') + 'Histórico: vagas preenchidas (' + feitas.length + ')</h3>' + (feitas.length ? feitas.map(function (x) { return cartao(x, false); }).join('') : '<p class="vazio">Nenhuma vaga marcada como preenchida ainda.</p>') + '</div>' +
+      (outras.length ? '<details class="pend"><summary>Vagas fechadas sem registro de preenchimento (' + outras.length + ')</summary>' + outras.map(function (x) { return cartao(x, true); }).join('') + '</details>' : '');
+    el.innerHTML = h;
+    el.querySelectorAll('[data-rslpre]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-rslpre'), x = v.filter(function (y) { return y.id === id; })[0], inp = el.querySelector('[data-rslq="' + id + '"]');
+      var quem = (inp.value.trim() || (x.ok || []).join(', ')).trim();
+      if (quem.length < 3) { rtjMsg('erro', 'Escreva o nome de quem preencheu a vaga.'); return; }
+      if (!confirm('Marcar ' + x.nome + ' como preenchida? Ela sai do Portal de Oportunidades.')) return;
+      b.disabled = true;
+      chamar('rslVagaPreenchida', [S.email, S.token, { id: id, quem: quem }], function (r) {
+        b.disabled = false;
+        if (!r || !r.ok) { rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        rtjMsg('ok', x.nome + ' marcada como preenchida.');
+        rslCarregar(function () { rslVagasTela(); }, true);
+      });
+    }; });
+  }
+  
+  var rhPedidosBase8 = rhPedidos;
+  rhPedidos = function () {
+    rhPedidosBase8();
+    var dec = function () {
+      if (!RSL.d) return;
+      document.querySelectorAll('#rh-corpo [data-rp]').forEach(function (b) {
+        var k = b.getAttribute('data-rp'), p = RSL.d.pedidos.filter(function (x) { return x.id === k; })[0], det = b.closest('details');
+        if (!p || !det || det.querySelector('.rsl-ped')) return;
+        var h = '<div class="rsl-ped" style="font-size:12px;margin:8px 0;padding:8px;border-radius:10px;background:rgba(120,60,170,.06)">' +
+          '<b>Quem pediu:</b> ' + esc(p.setor || 'setor não informado') + (p.resp ? ' · responsável por integrar: ' + esc(p.resp) : '') + ' · em ' + esc(p.data) +
+          (p.sel === 'Vaga preenchida' ? '<br><b>Vaga preenchida</b> em ' + esc(p.em) + ' por ' + esc(p.quem) : (p.ok.length ? '<br>Preenchidas pela seleção: ' + esc(p.ok.join(', ')) + (p.qtd ? ' (' + p.ok.length + ' de ' + p.qtd + ')' : '') : '')) +
+          '<br><b>Quem mexeu no sistema:</b> ' + (p.hist.length ? p.hist.map(function (x) { return esc(x.em) + ' · ' + esc(x.quem) + ' · ' + esc(x.acao); }).join('<br>') : 'nenhuma alteração registrada ainda') + '</div>';
+        b.closest('.botoes').insertAdjacentHTML('beforebegin', h);
+      });
+    };
+    if (RSL.d) dec(); else rslCarregar(dec);
+  };
 </script>
 </body>
 </html>
