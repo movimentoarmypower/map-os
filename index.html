@@ -6711,6 +6711,233 @@
     if (MVL.inicio && Date.now() - MVL.inicio.em < 600000) return usar(MVL.inicio.r);
     chamar('jodLotes', [S.email, S.token], function (r) { MVL.inicio = { r: r, em: Date.now() }; usar(r); });
   };
+
+   
+  (function () { var st = document.createElement('style'); st.textContent = '#rtj-area button:not(.rtj-chip){font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:10px;border:1px solid var(--mv-roxo-2,#6b2fa0);background:#fff;color:var(--mv-roxo-2,#6b2fa0);cursor:pointer}#rtj-area button[data-ok]{background:var(--mv-roxo-2,#6b2fa0);color:#fff}#rtj-area button:disabled{opacity:.6}#rtj-area input,#rtj-area select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid #d9cfe6;border-radius:10px;background:#fff;box-sizing:border-box;width:100%;margin-top:3px}#rtj-area input[data-rtjpasta]{width:auto;margin-top:0}'; document.head.appendChild(st); })();
+  var RTJ = { d: null, ano: '', busca: '', filtro: '', aberto: {}, form: '' };
+  MVRH_SECOES[1][1].splice(1, 0, ['traj', 'semana', 'Candidatos desde 2022'], ['arquivo', 'pasta', 'Arquivo histórico de equipes']);
+  MVRH_TIT.traj = ['Candidatos e equipe desde 2022', 'Todos os cadastros para a equipe e o voluntariado desde o início do MAP, por ano e mês, com a situação de cada pessoa em cada ano.'];
+  MVRH_TIT.arquivo = ['Arquivo histórico de equipes', 'Quem saiu, separado por projeto ou setor, com a pasta da trajetória. Quem está aqui não aparece nos painéis de equipe nem na Presença.'];
+  var RTJ_MESES = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  var mvrhIrBase7 = mvrhIr;
+  window.mvrhIr = mvrhIr = function (k) {
+    if (k !== 'traj' && k !== 'arquivo') return mvrhIrBase7(k);
+    MVRH.sec = k; if (window.cvParar) cvParar();
+    var el = $('mvrh-corpo'); if (!el) return;
+    mvrhNav();
+    el.innerHTML = mvrhCab() + '<div id="rtj-msg"></div><div id="rtj-area"><p class="carregando">Carregando os cadastros desde 2022 (pode levar alguns segundos)...</p></div>';
+    if (RTJ.d) return rtjDesenhar();
+    rtjCarregar();
+  };
+  function rtjCarregar(txt) {
+    chamar('rtjDados', [S.email, S.token], function (r) {
+      if (!$('rtj-area')) return;
+      if (!r || !r.ok) { $('rtj-area').innerHTML = '<div class="msg erro" style="display:block">' + esc((r && r.erro) || 'Não foi possível carregar.') + '</div>'; return; }
+      RTJ.d = r; rtjDesenhar(); if (txt) rtjMsg('ok', txt);
+    });
+  }
+  function rtjMsg(t, x) { var m = $('rtj-msg'); if (m) { aviso(m, t, x); m.scrollIntoView({ block: 'nearest' }); } }
+  function rtjYm(d) { var m = String(d || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? { ano: +m[3], mes: +m[2] } : { ano: 0, mes: 0 }; }
+  function rtjSit(p, y) { y = String(y); return (p.m && p.m[y] && p.m[y].s) || (p.a && p.a[y]) || ''; }
+  function rtjPerfil(p) {
+    var anos = RTJ.d.anos, seq = anos.map(function (y) { return rtjSit(p, y); }).filter(Boolean);
+    var arq = p.arq && p.arq.sit === 'Saiu';
+    var saiu = seq.indexOf('Saiu') >= 0 || arq;
+    var voltou = seq.some(function (s, i) { return (s === 'Ativa' || s === 'Voltou') && seq.slice(0, i).indexOf('Saiu') >= 0; }) || seq.indexOf('Voltou') >= 0;
+    var ult = seq.length ? seq[seq.length - 1] : '';
+    if (arq || (ult === 'Saiu')) return voltou && !arq && ult !== 'Saiu' ? 'voltou' : 'saiu';
+    if (voltou) return 'voltou';
+    if (seq.indexOf('Ativa') >= 0) return 'nunca';
+    return 'sem';
+  }
+  var RTJ_FILTROS = [['', 'Todas as pessoas'], ['agora', 'Ativas em ' + new Date().getFullYear()], ['nunca', 'Nunca saíram'], ['voltou', 'Saíram e voltaram'], ['saiu', 'Saíram'], ['sem', 'Sem situação marcada']];
+  function rtjFiltrar() {
+    var d = RTJ.d, q = n2(RTJ.busca), y0 = new Date().getFullYear();
+    return d.pessoas.filter(function (p) {
+      if (q && n2(p.nome + ' ' + p.email + ' ' + p.mat + ' ' + p.c.map(function (c) { return c.f; }).join(' ')).indexOf(q) < 0) return false;
+      if (RTJ.ano && !p.c.some(function (c) { return rtjYm(c.d).ano === +RTJ.ano; })) return false;
+      if (RTJ.filtro === 'agora') return rtjSit(p, y0) === 'Ativa' || rtjSit(p, y0) === 'Voltou';
+      if (RTJ.filtro) return rtjPerfil(p) === RTJ.filtro;
+      return true;
+    });
+  }
+  function n2(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function rtjDesenhar() {
+    if (MVRH.sec === 'arquivo') return rtjArquivoTela();
+    var d = RTJ.d, lista = rtjFiltrar();
+    var porAno = {};
+    d.pessoas.forEach(function (p) {
+      var vistos = {};
+      p.c.forEach(function (c) { var y = rtjYm(c.d).ano || 'Sem data'; if (vistos[y]) return; vistos[y] = 1; porAno[y] = porAno[y] || { cand: 0, ativas: 0, sairam: 0 }; porAno[y].cand++; });
+    });
+    d.anos.forEach(function (y) {
+      porAno[y] = porAno[y] || { cand: 0, ativas: 0, sairam: 0 };
+      d.pessoas.forEach(function (p) { var s = rtjSit(p, y); if (s === 'Ativa' || s === 'Voltou') porAno[y].ativas++; if (s === 'Saiu') porAno[y].sairam++; });
+    });
+    var h = '<div class="mvrh-box"><h3>' + mvIc('grafico') + 'Resumo por ano</h3><div style="overflow-x:auto"><table class="tab-simples" style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">Ano</th><th>Pessoas que se candidataram</th><th>Ativas no ano</th><th>Saíram no ano</th></tr>' +
+      d.anos.map(function (y) { var x = porAno[y]; return '<tr style="border-top:1px solid var(--borda)"><td><a href="#" data-rtjano="' + y + '"><b>' + y + '</b></a></td><td style="text-align:center">' + x.cand + '</td><td style="text-align:center">' + x.ativas + '</td><td style="text-align:center">' + x.sairam + '</td></tr>'; }).join('') +
+      '</table></div><p style="font-size:12px;color:var(--texto-suave);margin:8px 0 0">"Ativas" e "Saíram" juntam o que o sistema encontrou (contratos, desligamentos, renovações e equipe atual) com o que o RH marcou aqui. O que o RH marca vale mais.</p></div>';
+    h += '<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">' +
+      '<label style="font-size:13px;flex:1;min-width:200px">Procurar (nome, e-mail, matrícula ou função)<input id="rtj-busca" value="' + esc(RTJ.busca) + '"></label>' +
+      '<label style="font-size:13px">Ano da candidatura<select id="rtj-ano"><option value="">Todos</option>' + d.anos.map(function (y) { return '<option' + (String(RTJ.ano) === String(y) ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label>' +
+      '<label style="font-size:13px">Trajetória<select id="rtj-filtro">' + RTJ_FILTROS.map(function (f) { return '<option value="' + f[0] + '"' + (RTJ.filtro === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>'; }).join('') + '</select></label>' +
+      '<button type="button" class="sec" id="rtj-limpar">Limpar</button></div>';
+    
+    var grupos = {};
+    lista.forEach(function (p) {
+      p.c.forEach(function (c, i) {
+        var ym = rtjYm(c.d); if (RTJ.ano && ym.ano !== +RTJ.ano) return;
+        var k = ym.ano ? ym.ano + '-' + ('0' + ym.mes).slice(-2) : '0000-00';
+        (grupos[k] = grupos[k] || []).push({ p: p, c: c, i: i });
+      });
+    });
+    var ks = Object.keys(grupos).sort().reverse();
+    h += '<p style="font-size:13px;margin:10px 0">' + lista.length + ' pessoa(s) · ' + ks.reduce(function (s, k) { return s + grupos[k].length; }, 0) + ' candidatura(s). Clique no mês para abrir.</p>';
+    var anoAnt = '';
+    ks.forEach(function (k) {
+      var y = k.slice(0, 4), m = +k.slice(5);
+      if (y !== anoAnt) { h += '<h3 style="margin:18px 0 6px">' + (y === '0000' ? 'Sem data' : y) + '</h3>'; anoAnt = y; }
+      var aberto = RTJ.aberto[k];
+      h += '<details class="pend" data-rtjmes="' + k + '"' + (aberto ? ' open' : '') + '><summary>' + (y === '0000' ? 'Data não informada' : RTJ_MESES[m] + ' de ' + y) + ' · ' + grupos[k].length + '</summary><div class="rtj-lista" data-rtjl="' + k + '">' + (aberto ? rtjLinhas(grupos[k]) : '') + '</div></details>';
+    });
+    if (!ks.length) h += '<p class="vazio">Nenhuma candidatura com esses filtros.</p>';
+    $('rtj-area').innerHTML = h;
+    RTJ.grupos = grupos;
+    rtjLigar();
+  }
+  function rtjChips(p) {
+    return '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">' + RTJ.d.anos.map(function (y) {
+      var s = rtjSit(p, y), man = p.m && p.m[y] && p.m[y].s;
+      var cor = { 'Ativa': '#1b7f4b', 'Voltou': '#1b9aa8', 'Saiu': '#c0392b', 'Não seguiu': '#8a8a8a' }[s] || '#bbb';
+      return '<button type="button" class="rtj-chip" data-rtjch="' + esc(p.ch) + '" data-rtjy="' + y + '" title="' + (man ? 'Marcado pelo RH' : s ? 'Encontrado pelo sistema' : 'Sem informação') + ' · clique para mudar" style="font-size:11px;padding:2px 8px;border-radius:12px;border:1px ' + (man ? 'solid' : 'dashed') + ' ' + cor + ';color:' + cor + ';background:transparent;cursor:pointer">' + y + ': ' + esc(s || '—') + '</button>';
+    }).join('') + '</div>';
+  }
+  function rtjLinhas(itens) {
+    return itens.map(function (x) {
+      var p = x.p, c = x.c, arq = p.arq && p.arq.sit === 'Saiu';
+      return '<div class="mvrh-linha" style="display:block;cursor:default">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:baseline"><b>' + esc(p.nome || '(sem nome)') + '</b>' + (p.mat ? '<small>' + esc(p.mat) + '</small>' : '<small style="color:var(--amarelo)">sem matrícula</small>') +
+        (arq ? '<span class="selo ruim">No arquivo histórico</span>' : p.agora ? '<span class="selo ok">Na equipe: ' + esc(p.agora) + '</span>' : '') +
+        (p.c.length > 1 ? '<span class="selo">' + p.c.length + ' candidaturas</span>' : '') + '</div>' +
+        '<small style="display:block">' + esc(c.d || 'sem data') + ' · ' + esc(c.f || 'Função não informada') + ' · ' + esc(c.o) + (c.s ? ' · situação no formulário: ' + esc(c.s) : '') + '</small>' +
+        (p.email ? '<small style="display:block">' + esc(p.email) + '</small>' : '<small style="display:block;color:var(--amarelo)">sem e-mail</small>') +
+        rtjChips(p) +
+        '<div style="margin-top:6px">' + (arq ? '<button type="button" class="sec" data-rtjarq="' + esc(p.ch) + '">Ver no arquivo</button>' : '<button type="button" class="sec" data-rtjsai="' + esc(p.ch) + '">Saiu: levar ao arquivo histórico</button>') + '</div>' +
+        '<div data-rtjform="' + esc(p.ch) + '"></div></div>';
+    }).join('');
+  }
+  function rtjPessoa(ch) { var l = RTJ.d.pessoas; for (var i = 0; i < l.length; i++) if (l[i].ch === ch) return l[i]; return null; }
+  function rtjLigar() {
+    var b = $('rtj-busca'); if (b) { var t; b.oninput = function () { clearTimeout(t); t = setTimeout(function () { RTJ.busca = b.value; RTJ.aberto = {}; rtjDesenhar(); var nb = $('rtj-busca'); if (nb) { nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); } }, 400); }; }
+    if ($('rtj-ano')) $('rtj-ano').onchange = function () { RTJ.ano = this.value; RTJ.aberto = {}; rtjDesenhar(); };
+    if ($('rtj-filtro')) $('rtj-filtro').onchange = function () { RTJ.filtro = this.value; RTJ.aberto = {}; rtjDesenhar(); };
+    if ($('rtj-limpar')) $('rtj-limpar').onclick = function () { RTJ.busca = ''; RTJ.ano = ''; RTJ.filtro = ''; RTJ.aberto = {}; rtjDesenhar(); };
+    document.querySelectorAll('[data-rtjano]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); RTJ.ano = a.getAttribute('data-rtjano'); RTJ.aberto = {}; rtjDesenhar(); }; });
+    document.querySelectorAll('[data-rtjmes]').forEach(function (dt) {
+      dt.ontoggle = function () {
+        var k = dt.getAttribute('data-rtjmes'), box = dt.querySelector('[data-rtjl]');
+        RTJ.aberto[k] = dt.open;
+        if (dt.open && !box.innerHTML) { box.innerHTML = rtjLinhas(RTJ.grupos[k] || []); rtjLigarLinhas(box); }
+      };
+      if (dt.open) rtjLigarLinhas(dt);
+    });
+  }
+  function rtjLigarLinhas(box) {
+    box.querySelectorAll('[data-rtjch]').forEach(function (b) { b.onclick = function () { rtjEscolherAno(b); }; });
+    box.querySelectorAll('[data-rtjsai]').forEach(function (b) { b.onclick = function () { rtjFormArquivo(b.getAttribute('data-rtjsai'), b); }; });
+    box.querySelectorAll('[data-rtjarq]').forEach(function (b) { b.onclick = function () { mvrhIr('arquivo'); }; });
+  }
+  function rtjEscolherAno(b) {
+    var p = rtjPessoa(b.getAttribute('data-rtjch')), y = b.getAttribute('data-rtjy'); if (!p) return;
+    var atual = (p.m && p.m[y] && p.m[y].s) || '';
+    var sel = document.createElement('select');
+    sel.innerHTML = '<option value="">Automático (' + esc((p.a && p.a[y]) || 'sem informação') + ')</option>' + RTJ.d.situacoes.map(function (s) { return '<option' + (s === atual ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
+    sel.style.fontSize = '12px';
+    b.replaceWith(sel); sel.focus();
+    sel.onchange = function () {
+      sel.disabled = true;
+      chamar('rtjSalvarAno', [S.email, S.token, { ch: p.ch, mat: p.mat, nome: p.nome, email: p.email, ano: y, sit: sel.value }], function (r) {
+        if (!r || !r.ok) { rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); sel.disabled = false; return; }
+        p.m = p.m || {}; if (sel.value) p.m[y] = { s: sel.value }; else delete p.m[y];
+        var nova = document.createElement('div'); nova.innerHTML = rtjChips(p);
+        var linha = sel.closest('.mvrh-linha'), velho = linha && linha.querySelector('.rtj-chip') ? linha.querySelector('.rtj-chip').parentNode : sel.parentNode;
+        velho.replaceWith(nova.firstChild); if (linha) rtjLigarLinhas(linha);
+      });
+    };
+    sel.onblur = function () { if (!sel.disabled) setTimeout(function () { if (sel.isConnected && !sel.disabled) { var n = document.createElement('div'); n.innerHTML = rtjChips(p); var linha = sel.closest('.mvrh-linha'); sel.parentNode.replaceWith(n.firstChild); if (linha) rtjLigarLinhas(linha); } }, 200); };
+  }
+  function rtjHoje() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  function rtjFormArquivo(ch, b) {
+    var p = rtjPessoa(ch); if (!p) return;
+    var box = document.querySelector('[data-rtjform="' + ch.replace(/"/g, '') + '"]'); if (!box) return;
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    var ultC = p.c.length ? p.c[p.c.length - 1] : {}, ultH = (p.h || []).filter(function (x) { return x.t === 'Desligamento'; }).pop();
+    var proj = (p.arq && p.arq.projeto) || p.agora || (ultH && ultH.p) || '';
+    box.innerHTML = '<div class="card" style="margin-top:8px;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">' +
+      '<label style="font-size:13px">Projeto ou setor em que estava<input data-f="projeto" value="' + esc(proj) + '" placeholder="ex.: Health Army, Divulgação, RH"></label>' +
+      '<label style="font-size:13px">Função<input data-f="funcao" value="' + esc((p.arq && p.arq.funcao) || ultC.f || '') + '"></label>' +
+      '<label style="font-size:13px">Data de saída<input data-f="saida" value="' + esc((ultH && ultH.d) || rtjHoje()) + '" placeholder="dd/mm/aaaa"></label>' +
+      '<label style="font-size:13px">Link da pasta da trajetória (opcional)<input data-f="pasta" placeholder="https://drive.google.com/..."></label>' +
+      '<label style="font-size:13px;grid-column:1/-1">Observação<input data-f="obs" placeholder="motivo da saída, combinado etc."></label>' +
+      '<div style="grid-column:1/-1"><button type="button" data-ok="1">Levar ao arquivo histórico</button> <small>A pessoa sai dos painéis de equipe e da Presença, e a ficha fica como Desligada.</small></div></div>';
+    box.querySelector('[data-ok]').onclick = function () {
+      var bt = this, v = {}; box.querySelectorAll('[data-f]').forEach(function (i) { v[i.getAttribute('data-f')] = i.value.trim(); });
+      if (!v.projeto) { rtjMsg('erro', 'Informe o projeto ou setor.'); return; }
+      bt.disabled = true; bt.textContent = 'Salvando...';
+      chamar('rtjArquivo', [S.email, S.token, { ch: p.ch, mat: p.mat, nome: p.nome, email: p.email, sit: 'Saiu', projeto: v.projeto, funcao: v.funcao, saida: v.saida, pasta: v.pasta, obs: v.obs }], function (r) {
+        if (!r || !r.ok) { bt.disabled = false; bt.textContent = 'Levar ao arquivo histórico'; rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        RTJ.d = null; rtjCarregar((p.nome || 'A pessoa') + ' foi para o arquivo histórico de ' + v.projeto + '.');
+      });
+    };
+  }
+  function rtjArquivoTela() {
+    var d = RTJ.d, q = n2(RTJ.busca);
+    var arq = d.pessoas.filter(function (p) { return p.arq && p.arq.sit === 'Saiu' && (!q || n2(p.nome + ' ' + p.email + ' ' + p.arq.projeto + ' ' + p.arq.funcao).indexOf(q) >= 0); });
+    var grupos = {}; arq.forEach(function (p) { var k = p.arq.projeto || 'Sem projeto'; (grupos[k] = grupos[k] || []).push(p); });
+    var pend = d.pessoas.filter(function (p) { return !(p.arq && p.arq.sit === 'Saiu') && rtjPerfil(p) === 'saiu' && !p.agora; });
+    var h = '<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end"><label style="font-size:13px;flex:1;min-width:200px">Procurar no arquivo<input id="rtj-busca" value="' + esc(RTJ.busca) + '"></label>' +
+      '<button type="button" class="sec" data-mvrhgo2="traj">Ver todos os candidatos desde 2022</button></div>';
+    h += '<p style="font-size:13px;margin:10px 0">' + arq.length + ' pessoa(s) no arquivo, em ' + Object.keys(grupos).length + ' projeto(s) ou setor(es).</p>';
+    Object.keys(grupos).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (k) {
+      var l = grupos[k].sort(function (a, b) { return (a.nome || '').localeCompare(b.nome || ''); });
+      h += '<details class="pend"><summary>' + esc(k) + ' · ' + l.length + '</summary>' + l.map(function (p) {
+        var a = p.arq;
+        return '<div class="mvrh-linha" style="display:block;cursor:default"><b>' + esc(p.nome || '(sem nome)') + '</b> <small>' + esc(p.mat || p.email) + '</small>' +
+          '<small style="display:block">' + esc(a.funcao || 'Função não informada') + ' · saiu em ' + esc(a.saida || '—') + (a.obs ? ' · ' + esc(a.obs) : '') + ' · registrado por ' + esc(a.por || '—') + '</small>' +
+          '<small style="display:block">Candidaturas: ' + p.c.map(function (c) { return esc(c.d) + ' (' + esc(c.f || 'função não informada') + ')'; }).join('; ') + '</small>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center">' +
+          (a.pasta ? '<a href="' + esc(a.pasta) + '" target="_blank" rel="noopener">Abrir pasta da trajetória</a>' : '<span style="font-size:12px;color:var(--amarelo)">Sem pasta da trajetória</span>') +
+          '<input data-rtjpasta="' + esc(p.ch) + '" placeholder="Colar link da pasta" value="' + esc(a.pasta || '') + '" style="flex:1;min-width:200px;font-size:12px"><button type="button" class="sec" data-rtjpastaok="' + esc(p.ch) + '">Salvar link</button>' +
+          '<button type="button" class="sec" data-rtjvolta="' + esc(p.ch) + '">Voltou para a equipe</button></div></div>';
+      }).join('') + '</details>';
+    });
+    if (!arq.length) h += '<p class="vazio">Ninguém no arquivo histórico ainda.</p>';
+    if (pend.length) {
+      h += '<div class="mvrh-box" style="margin-top:16px"><h3>' + mvIc('lista') + 'Saíram, mas ainda não estão no arquivo (' + pend.length + ')</h3><p style="font-size:12px;margin:0 0 8px">Pessoas com desligamento no histórico ou marcadas como "Saiu". Confira e leve ao arquivo.</p>' +
+        rtjLinhas(pend.slice(0, 60).map(function (p) { return { p: p, c: p.c[p.c.length - 1] || {} }; })) + (pend.length > 60 ? '<p style="font-size:12px">Mostrando 60. Use a busca em "Candidatos desde 2022" com o filtro "Saíram" para ver todos.</p>' : '') + '</div>';
+    }
+    $('rtj-area').innerHTML = h;
+    var b = $('rtj-busca'); if (b) { var t; b.oninput = function () { clearTimeout(t); t = setTimeout(function () { RTJ.busca = b.value; rtjDesenhar(); var nb = $('rtj-busca'); if (nb) { nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); } }, 400); }; }
+    document.querySelectorAll('[data-mvrhgo2]').forEach(function (x) { x.onclick = function () { mvrhIr(x.getAttribute('data-mvrhgo2')); }; });
+    document.querySelectorAll('[data-rtjpastaok]').forEach(function (x) { x.onclick = function () {
+      var ch = x.getAttribute('data-rtjpastaok'), inp = document.querySelector('[data-rtjpasta="' + ch.replace(/"/g, '') + '"]'), p = rtjPessoa(ch);
+      x.disabled = true;
+      chamar('rtjPasta', [S.email, S.token, ch, inp.value.trim()], function (r) {
+        x.disabled = false;
+        if (!r || !r.ok) { rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        p.arq.pasta = inp.value.trim(); rtjDesenhar(); rtjMsg('ok', 'Link da pasta salvo.');
+      });
+    }; });
+    document.querySelectorAll('[data-rtjvolta]').forEach(function (x) { x.onclick = function () {
+      var p = rtjPessoa(x.getAttribute('data-rtjvolta')); if (!p || !confirm((p.nome || 'A pessoa') + ' voltou para a equipe? Ela sai do arquivo e volta a aparecer nos painéis.')) return;
+      x.disabled = true;
+      chamar('rtjArquivo', [S.email, S.token, { ch: p.ch, mat: p.mat, nome: p.nome, email: p.email, sit: 'Voltou', projeto: p.arq.projeto, funcao: p.arq.funcao, saida: rtjHoje(), pasta: p.arq.pasta, obs: 'Voltou à equipe' }], function (r) {
+        if (!r || !r.ok) { x.disabled = false; rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        RTJ.d = null; rtjCarregar((p.nome || 'A pessoa') + ' voltou para a equipe.');
+      });
+    }; });
+    document.querySelectorAll('#rtj-area .mvrh-box').forEach(rtjLigarLinhas);
+  }
 </script>
 </body>
 </html>
