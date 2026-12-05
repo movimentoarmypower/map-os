@@ -6379,7 +6379,8 @@
       '<select id="mvm-filtro" style="max-width:260px">' + [['todos', 'Todas as pessoas'], ['nunca', 'Nunca entraram na área'], ['naoConvidados', 'Nunca entraram e ainda sem convite'], ['convidados', 'Já convidadas']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === q.filtro ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       '<input type="text" id="mvm-busca" placeholder="Buscar nome, e-mail, matrícula ou estado" value="' + esc(q.busca) + '" style="flex:1;min-width:180px">' +
       '<button class="btn pq" type="button" id="mvm-buscar">Buscar</button></div>';
-    h += '<p style="margin:4px 0"><b>Nesta lista:</b> ' + s.total + ' pessoa(s), ' + s.entraram + ' já entraram na área.</p>' +
+    var lugar = q.estado || q.pais || (q.regiao ? (q.regiao === 'Exterior' || q.regiao === 'Sem região informada' ? q.regiao : 'Região ' + q.regiao) : '');
+    h += '<p style="margin:4px 0"><b>Nesta lista' + (lugar ? ' (' + esc(lugar) + ')' : '') + ':</b> ' + s.total + ' pessoa(s), ' + s.entraram + ' já entraram na área.</p>' +
       '<p style="margin:4px 0"><b>Papéis:</b> ' + mvmChips(s.porPapel, 10) + '</p>' +
       '<p style="margin:4px 0"><b>País:</b> ' + mvmChips(s.porPais, 6) + '</p>' +
       '<p style="margin:4px 0 12px"><b>Estado:</b> ' + mvmChips(s.porEstado, 12) + '</p>';
@@ -6445,7 +6446,115 @@
     $('mvm-conv-marc').onclick = function () { var n = Object.keys(MVM.marc).length; if (!n || !confirm('Enviar o convite para a área do membro a ' + n + ' pessoa(s) marcada(s)?')) return; enviar({ mats: Object.keys(MVM.marc) }, this); };
     $('mvm-conv-todos').onclick = function () {
       var r = MVM.d; if (!confirm('Colocar na fila o convite para ' + r.resumo.convidaveis + ' pessoa(s) desta lista que nunca entraram na área?\n\nOs e-mails saem aos poucos, até ' + r.envio.porDia + ' por dia.')) return;
-      enviar({ todos: true, ano: r.q.ano, mes: r.q.mes, busca: r.q.busca }, this);
+      enviar({ todos: true, ano: r.q.ano, mes: r.q.mes, busca: r.q.busca, regiao: r.q.regiao, estado: r.q.estado, pais: r.q.pais }, this);
+    };
+  }
+
+   
+  var MVR = { d: null, sel: null, aberta: '' };
+  var mvBlocoJodBase3 = blocoJod;
+  blocoJod = function (j) {
+    var h = mvBlocoJodBase3(j);
+    var box = '<div class="mvrh-box" id="mvr-box" style="margin:0 0 18px"><h3>' + mvIc('alvo') + 'Inteligência regional</h3>' +
+      '<p style="font-size:13px;color:var(--texto-suave);margin:-4px 0 10px">Membros por região, estado e país (pelo que cada pessoa informou no cadastro). Escolha um lugar para ver a lista, postar no mural da região ou convidar.</p>' +
+      '<div id="mvr-c"><p class="carregando">Carregando...</p></div></div>';
+    var k = h.indexOf('<div class="mvrh-box" id="mvm-box"');
+    if (k > 0) h = h.slice(0, k) + box + h.slice(k);
+    setTimeout(function () { if ($('mvr-c') && !$('mvr-c').getAttribute('data-ok')) { $('mvr-c').setAttribute('data-ok', '1'); mvrCarregar(); } }, 0);
+    return h;
+  };
+  function mvrCarregar() {
+    var el = $('mvr-c'); if (!el) return;
+    if (MVR.d) el.style.opacity = '.55';
+    chamar('jodRegioes', [S.email, S.token], function (r) {
+      if (!$('mvr-c')) return; el.style.opacity = '1';
+      if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      MVR.d = r; mvrDesenhar();
+    });
+  }
+  function mvrPct(o) { return o.total ? Math.round(100 * o.entraram / o.total) : 0; }
+  function mvrNomeSel(s) { if (!s) return ''; if (s.publico === 'todos') return 'Todos os membros'; return s.tipo === 'reg' ? (s.nome === 'Exterior' ? 'Exterior (fora do Brasil)' : 'Região ' + s.nome) : s.nome; }
+  function mvrDesenhar() {
+    var r = MVR.d, el = $('mvr-c'), g = r.geral;
+    var h = '<div class="nums" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:12px">' +
+      '<div class="num"><b>' + g.total + '</b><span>membros no cadastro</span></div>' +
+      '<div class="num"><b>' + r.regioes.filter(function (x) { return x.nome !== 'Sem região informada' && x.nome !== 'Exterior'; }).length + '</b><span>regiões do Brasil</span></div>' +
+      '<div class="num"><b>' + ((r.regioes.filter(function (x) { return x.nome === 'Exterior'; })[0] || {}).total || 0) + '</b><span>fora do Brasil</span></div>' +
+      '<div class="num"><b>' + g.entraram + '</b><span>já usam a área do membro</span></div></div>';
+    h += '<div class="mv-cat" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">' + r.regioes.map(function (x) {
+      var on = MVR.sel && MVR.sel.tipo === 'reg' && MVR.sel.nome === x.nome;
+      return '<div class="card" style="padding:14px;cursor:pointer;' + (on ? 'outline:2px solid var(--mv-roxo-2)' : '') + '" data-mvrreg="' + esc(x.nome) + '">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="color:var(--mv-roxo-1)">' + esc(x.nome) + '</b><b style="font-size:20px">' + x.total + '</b></div>' +
+        '<div style="height:6px;background:#efe6f3;border-radius:6px;margin:8px 0 6px;overflow:hidden"><div style="height:6px;width:' + Math.max(2, mvrPct(x)) + '%;background:var(--mv-roxo-2)"></div></div>' +
+        '<small style="color:var(--texto-suave)">' + x.entraram + ' usam a área · ' + x.nunca + ' ainda não<br>' + x.desde2025 + ' chegaram desde 2025</small></div>';
+    }).join('') + '</div>';
+    var ab = r.regioes.filter(function (x) { return x.nome === MVR.aberta; })[0];
+    if (ab && ab.itens && ab.itens.length) {
+      h += '<div style="margin:12px 0 4px"><b>' + esc(ab.nome === 'Exterior' ? 'Países' : 'Estados da região ' + ab.nome) + ':</b> ' + ab.itens.map(function (i) {
+        var on = MVR.sel && MVR.sel.nome === i.nome && MVR.sel.tipo === i.tipo;
+        return '<button type="button" class="selo" data-mvrit="' + esc(i.tipo + ':' + i.nome) + '" title="' + i.entraram + ' usam a área · ' + i.nunca + ' nunca entraram" style="cursor:pointer;border:0;margin:3px 4px 3px 0' + (on ? ';background:var(--mv-roxo-2);color:#fff' : '') + '">' + esc(i.nome) + ' · ' + i.total + '</button>';
+      }).join('') + '</div>';
+    }
+    
+    var s = MVR.sel;
+    h += '<div class="card" style="padding:16px;margin:14px 0 12px;background:#fbf7fd">';
+    h += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><b>Público escolhido:</b> <span class="selo" style="background:var(--mv-roxo-2);color:#fff">' + esc(s ? mvrNomeSel(s) : 'Todos os membros') + '</span>' +
+      (s ? '<button class="btn pq claro" type="button" id="mvr-todos">Voltar para todos</button>' : '') +
+      '<button class="btn pq claro" type="button" id="mvr-lista">Ver as pessoas na lista abaixo</button></div>';
+    h += '<b>Postar no mural da região</b><p style="font-size:13px;margin:4px 0 10px">O aviso aparece na <b>área do membro</b> de cada pessoa desse público, na Porta de Entrada, marcado como novo até ela ler. Não gasta e-mails.</p>' +
+      '<div style="display:grid;gap:8px"><input type="text" id="mvr-tit" maxlength="120" placeholder="Título do aviso (ex.: Novas turmas de inglês abertas)">' +
+      '<textarea id="mvr-txt" rows="4" maxlength="3000" placeholder="Texto do aviso"></textarea>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px"><input type="text" id="mvr-link" placeholder="Link (opcional, começa com https://)" style="flex:2;min-width:200px">' +
+      '<label style="flex:1;min-width:160px;font-size:13px">Válido até (opcional)<input type="date" id="mvr-ate"></label></div>' +
+      '<label style="font-size:13px">E-mail extra (opcional; sai aos poucos, até ' + r.envio.porDia + ' por dia, junto com os convites)<select id="mvr-mail"><option value="">Só no mural (sem e-mail)</option><option value="nunca">Mural + e-mail para quem ainda não usa a área</option><option value="todos">Mural + e-mail para todos desse público</option></select></label>' +
+      '<div class="botoes" style="gap:8px"><button class="btn" type="button" id="mvr-postar">Postar no mural</button></div><div id="mvr-msg">' + (MVR.aviso ? '<div class="msg ok" style="margin-top:10px">' + MVR.aviso + '</div>' : '') + '</div></div></div>';
+    MVR.aviso = '';
+    
+    h += '<details class="pend"' + (r.avisos.length ? ' open' : '') + '><summary>Avisos postados (' + r.avisos.length + ')</summary>';
+    h += r.avisos.length ? '<div class="tab-wrap" style="max-height:420px"><table><thead><tr><th>Data</th><th>Público</th><th>Aviso</th><th>Alcance</th><th>E-mail</th><th>Situação</th><th></th></tr></thead><tbody>' + r.avisos.map(function (a) {
+      return '<tr><td>' + esc(a.criado) + '</td><td>' + esc(a.publicoTexto) + '</td><td><b>' + esc(a.titulo) + '</b><br><small>' + esc(a.texto.slice(0, 140)) + (a.texto.length > 140 ? '…' : '') + '</small>' + (a.ate ? '<br><small>Válido até ' + esc(a.ate) + '</small>' : '') + '</td><td>' + a.alcance + '</td><td><small>' + esc(a.emailExtra) + '</small></td>' +
+        '<td><span class="selo' + (a.situacao === 'Ativo' ? ' ok' : '') + '">' + esc(a.situacao) + '</span></td><td><button class="btn pq claro" type="button" data-mvrsit="' + esc(a.id) + '" data-v="' + (a.situacao === 'Ativo' ? 'Arquivado' : 'Ativo') + '">' + (a.situacao === 'Ativo' ? 'Tirar do mural' : 'Voltar ao mural') + '</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="vazio">Nenhum aviso postado ainda.</p>';
+    h += '</details>';
+    el.innerHTML = h;
+    mvrLigar();
+  }
+  function mvrEscolher(s) {
+    MVR.sel = s;
+    
+    if (typeof MVM !== 'undefined') {
+      MVM.q.regiao = s && s.tipo === 'reg' ? s.nome : ''; MVM.q.estado = s && s.tipo === 'uf' ? s.nome : ''; MVM.q.pais = s && s.tipo === 'pais' ? s.nome : '';
+      MVM.q.mes = ''; MVM.marc = {}; if ($('mvm-c')) mvmCarregar();
+    }
+    mvrDesenhar();
+  }
+  function mvrLigar() {
+    document.querySelectorAll('[data-mvrreg]').forEach(function (c) { c.onclick = function () { var n = c.getAttribute('data-mvrreg'); MVR.aberta = n; mvrEscolher({ tipo: 'reg', nome: n }); }; });
+    document.querySelectorAll('[data-mvrit]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-mvrit').split(':'); mvrEscolher({ tipo: p[0], nome: p.slice(1).join(':') }); }; });
+    if ($('mvr-todos')) $('mvr-todos').onclick = function () { MVR.aberta = ''; mvrEscolher(null); };
+    $('mvr-lista').onclick = function () { var b = $('mvm-box'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    document.querySelectorAll('[data-mvrsit]').forEach(function (b) { b.onclick = function () {
+      b.disabled = true;
+      chamar('jodMuralSituacao', [S.email, S.token, b.getAttribute('data-mvrsit'), b.getAttribute('data-v')], function (r) {
+        if (!r.ok) { b.disabled = false; return alert(r.erro); }
+        MVR.aviso = b.getAttribute('data-v') === 'Arquivado' ? 'Aviso retirado do mural' + (r.cancelados ? ' e ' + r.cancelados + ' e-mail(s) cancelado(s) da fila.' : '.') : 'Aviso de volta ao mural.';
+        mvrCarregar();
+      });
+    }; });
+    $('mvr-postar').onclick = function () {
+      var b = this, s = MVR.sel;
+      var publico = !s ? 'todos' : (s.tipo === 'reg' ? 'reg:' : s.tipo === 'uf' ? 'uf:' : 'pais:') + s.nome;
+      var ate = $('mvr-ate').value ? $('mvr-ate').value.split('-').reverse().join('/') : '';
+      var d = { publico: publico, titulo: $('mvr-tit').value.trim(), texto: $('mvr-txt').value.trim(), link: $('mvr-link').value.trim(), ate: ate, email: $('mvr-mail').value };
+      if (!d.titulo || !d.texto) { $('mvr-msg').innerHTML = '<div class="msg erro" style="margin-top:10px">Escreva o título e o texto do aviso.</div>'; return; }
+      if (!confirm('Postar este aviso no mural de: ' + mvrNomeSel(s || { publico: 'todos' }) + '?' + (d.email ? '\n\nTambém vai colocar e-mails na fila (até ' + MVR.d.envio.porDia + ' por dia).' : ''))) return;
+      b.disabled = true; $('mvr-msg').innerHTML = '<div class="msg ok" style="margin-top:10px">Postando...</div>';
+      chamar('jodMuralPostar', [S.email, S.token, d], function (r) {
+        b.disabled = false;
+        if (!r.ok) { $('mvr-msg').innerHTML = '<div class="msg erro" style="margin-top:10px">' + esc(r.erro) + '</div>'; return; }
+        MVR.aviso = '<b>Aviso postado</b> para ' + r.alcance + ' pessoa(s). Ele já aparece na área do membro de cada uma.' + (r.emails ? ' ' + r.emails + ' e-mail(s) na fila; a fila tem ' + r.filaTotal + ' no total' + (r.dias > 1 ? ' (cerca de ' + r.dias + ' dias).' : '.') : '');
+        mvrCarregar();
+      });
     };
   }
 </script>
