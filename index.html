@@ -7241,6 +7241,7 @@
     if (d.geral || d.coord.length || (d.aux || []).length || (d.mktProj || []).length) l.push(['publico', 'Espaço público e comunicação']);
     if (d.extra && d.extra.verEventos) l.push(['eventos', 'Eventos e campanhas']);
     if (d.extra && d.extra.verPautas) l.push(['pautas', 'Marketing: pautas e calendário']);
+    if (d.geral || d.coord.length) l.push(['equipe', 'Equipe e demandas']);
     l.push(['relatorios', 'Relatórios semanais']);
     if (d.geral || d.coord.length) l.push(['acessos', d.geral ? 'Acessos da equipe' : 'Minha equipe']);
     return l;
@@ -7282,7 +7283,7 @@
     $('conteudo').innerHTML = '<h1>Health Army</h1><p class="sub-tit">Frente · ' + esc(papel) + ' · semana ' + esc(d.semana) + '</p><div class="botoes">' +
       abas.map(function (a) { return '<button class="btn ' + (a[0] === HA.aba ? '' : 'claro') + '" data-haaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '<button class="btn claro" onclick="ir(\'guia:health-army\')">Como usar</button></div><div id="ha-corpo"></div>';
     document.querySelectorAll('[data-haaba]').forEach(function (b) { b.onclick = function () { HA.aba = b.getAttribute('data-haaba'); haDesenhar(); }; });
-    ({ painel: haPainel, projetos: hpjTelaProjetos, publico: hpjTelaPublico, eventos: haEventos, pautas: haPautas, relatorios: haRelatorios, acessos: hpjAcessos })[HA.aba]();
+    ({ painel: haPainel, projetos: hpjTelaProjetos, publico: hpjTelaPublico, eventos: haEventos, pautas: haPautas, relatorios: haRelatorios, acessos: hpjAcessos, equipe: function () { EQ.aba = ''; eqdTela('health-army', 'ha-corpo'); } })[HA.aba]();
   };
 
    
@@ -7599,6 +7600,81 @@
     for (var i = 0; i < ps.length; i++) if (ps[i].textContent.indexOf(' · recebida em ') >= 0 && ps[i].textContent.indexOf(x.projeto) === 0) alvo = ps[i];
     if (alvo) alvo.insertAdjacentHTML('afterend', '<p style="margin:4px 0 10px"><a class="btn pq claro" target="_blank" rel="noopener" href="' + esc(f.url) + '">Abrir a planilha original (' + esc(f.nome) + ')</a></p>');
   };
+   
+  function hpjIso(br) { var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(br || '')); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+  var hpjProfBase = hpjProfissionais;
+  hpjProfissionais = function () {
+    hpjProfBase();
+    var sel = $('hf-prof'), sit = $('hf-sit'); if (!sel || !sit) return;
+    sit.insertAdjacentHTML('afterend', '<div id="hf-lic" style="display:none;border:1px dashed #C04DCC;border-radius:10px;padding:8px;margin-top:6px"><p style="font-size:12px;margin:0 0 4px;color:var(--texto-suave)">A licença abre uma solicitação no RH (Licenças, férias e pedidos).</p>' +
+      '<label>Início da licença *</label><input type="date" id="hf-licini"><label>Quantos dias *</label><input type="number" id="hf-licdias" min="1" max="365"><label>Motivo (só RH vê)</label><input type="text" id="hf-licmot" maxlength="300"></div>' +
+      '<p style="font-size:12px;color:var(--texto-suave);margin:6px 0 0">Mudanças de situação e de datas do contrato viram aviso para o RH.</p>');
+    var preencher = function () {
+      var pe = sel.value.split('|'), p = (HA.d.profissionais || []).filter(function (x) { return x.email === pe[0] && x.projeto === pe[1]; })[0];
+      if (!p) return;
+      if ($('hf-reg')) $('hf-reg').value = p.registro || '';
+      sit.value = p.situacao === 'Licença' || p.situacao === 'Saiu' ? p.situacao : 'Ativa';
+      if ($('hf-ini')) $('hf-ini').value = hpjIso(p.inicio);
+      if ($('hf-fim')) $('hf-fim').value = hpjIso(p.fim);
+      sit.setAttribute('data-antes', sit.value); mostra();
+    };
+    var mostra = function () { $('hf-lic').style.display = sit.value === 'Licença' && sit.getAttribute('data-antes') !== 'Licença' ? '' : 'none'; };
+    sel.addEventListener('change', preencher); sit.addEventListener('change', mostra); preencher();
+  };
+  var hpjChamarBase = chamar;
+  chamar = function (fn, args, ok, falha) {
+    if (fn === 'haSalvarProfissional' && args && args[2] && $('hf-licini')) { args[2].licIni = $('hf-licini').value; args[2].licDias = $('hf-licdias').value; args[2].licMotivo = $('hf-licmot').value; }
+    return hpjChamarBase.apply(this, arguments);
+  };
+   
+  MVRH_SECOES[1][1].push(['avisos', 'escudo', 'Avisos das equipes']);
+  MVRH_TIT.avisos = ['Avisos das equipes', 'Mudanças de situação, licenças, saídas e contratos vencendo, enviadas pelas coordenações.'];
+  var HAV = { d: null, filtro: 'Pendente' };
+  function havCarregar(depois) { chamar('havDados', [S.email, S.token], function (r) { if (r && r.ok) { HAV.d = r; MVRH.havN = r.pendentes; } if (depois) depois(r); }); }
+  var hpjMvrhNavBase = mvrhNav;
+  mvrhNav = function () {
+    hpjMvrhNavBase();
+    if (MVRH.havN) document.querySelectorAll('[data-mvrh="avisos"]').forEach(function (b) { if (!b.querySelector('.mvrh-n')) { if (b.closest('#mvrh-chips')) b.textContent += ' (' + MVRH.havN + ')'; else b.insertAdjacentHTML('beforeend', '<span class="mvrh-n">' + MVRH.havN + '</span>'); } });
+  };
+  var hpjMvrhInicioBase = mvrhInicio;
+  mvrhInicio = function () {
+    hpjMvrhInicioBase();
+    var poe = function () {
+      if (MVRH.sec !== 'inicio' || !MVRH.havN) return;
+      var box = document.querySelector('#mvrh-corpo .mvrh-box'); if (!box || box.querySelector('[data-mvrhgo="avisos"]')) return;
+      var vazio = box.querySelector('.vazio'); if (vazio) vazio.remove();
+      box.querySelector('h3').insertAdjacentHTML('afterend', '<div class="mvrh-linha" data-mvrhgo="avisos" style="cursor:pointer"><span class="mv-ico t-rosa">' + mvIc('escudo') + '</span><span><b>' + MVRH.havN + ' aviso(s) das equipes para tratar</b><small>Licenças, saídas e contratos</small></span>' + mvIc('seta', 'mv-seta-d') + '</div>');
+      box.querySelector('[data-mvrhgo="avisos"]').onclick = function () { mvrhIr('avisos'); };
+    };
+    if (HAV.d) poe(); else havCarregar(function () { mvrhNav(); poe(); });
+  };
+  var hpjMvrhIrBase = mvrhIr;
+  mvrhIr = function (k) {
+    if (k !== 'avisos') return hpjMvrhIrBase(k);
+    MVRH.sec = k; if (window.cvParar) cvParar();
+    var el = $('mvrh-corpo'); if (!el) return;
+    mvrhNav();
+    el.innerHTML = mvrhCab() + '<div id="mvrh-sub"><p class="carregando">Carregando...</p></div>';
+    havCarregar(havDesenhar);
+  };
+  function havDesenhar() {
+    var el = $('mvrh-sub'); if (!el || !HAV.d) return;
+    mvrhNav();
+    var l = HAV.d.lista.filter(function (x) { return HAV.filtro === 'todos' || x.situacao === HAV.filtro; });
+    el.innerHTML = '<div class="botoes"><select id="hav-f" style="max-width:220px"><option value="Pendente"' + (HAV.filtro === 'Pendente' ? ' selected' : '') + '>Pendentes (' + HAV.d.pendentes + ')</option><option value="Tratado"' + (HAV.filtro === 'Tratado' ? ' selected' : '') + '>Tratados</option><option value="todos"' + (HAV.filtro === 'todos' ? ' selected' : '') + '>Todos</option></select></div>' +
+      (l.length ? l.map(function (x) {
+        return '<div class="card" style="margin-bottom:10px;padding:12px"><span class="selo ' + (/vencid|Saída/.test(x.tipo) ? 'ruim' : /Licença|vencendo/.test(x.tipo) ? 'alerta' : 'ok') + '">' + esc(x.tipo) + '</span> <small>' + esc(x.data) + ' · ' + esc(x.area) + (x.projeto ? ' · ' + esc(x.projeto) : '') + '</small>' +
+          '<h3 style="margin:6px 0 2px">' + esc(x.nome) + '</h3><small>' + esc(x.email) + '</small><p style="margin:6px 0;font-size:14px">' + esc(x.detalhe) + '</p><small style="color:var(--texto-suave)">Por ' + esc(x.por) + '</small>' +
+          (x.situacao === 'Pendente' ? '<div class="botoes" style="margin-top:8px"><input type="text" id="hav-n-' + esc(x.id) + '" placeholder="Observação do RH (opcional)" style="flex:1;min-width:200px"><button class="btn pq" data-havok="' + esc(x.id) + '">Marcar como tratado</button>' +
+            (x.tipo === 'Licença' ? '<button class="btn pq claro" data-mvrhgo2="solic">Ver a solicitação</button>' : '') + '</div>' : '<p style="font-size:12px;margin:6px 0 0">Tratado: ' + esc(x.tratadoPor) + ' · ' + esc(x.tratadoEm) + '</p>') + '</div>';
+      }).join('') : '<p class="vazio">Nenhum aviso ' + (HAV.filtro === 'Pendente' ? 'pendente' : '') + ' agora.</p>');
+    $('hav-f').onchange = function () { HAV.filtro = this.value; havDesenhar(); };
+    el.querySelectorAll('[data-mvrhgo2]').forEach(function (b) { b.onclick = function () { mvrhIr(b.getAttribute('data-mvrhgo2')); }; });
+    el.querySelectorAll('[data-havok]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-havok'); b.disabled = true;
+      chamar('havTratar', [S.email, S.token, id, ($('hav-n-' + id) || {}).value || ''], function (r) { if (!r.ok) { b.disabled = false; return alert(r.erro); } havCarregar(havDesenhar); });
+    }; });
+  }
 </script>
 </body>
 </html>
