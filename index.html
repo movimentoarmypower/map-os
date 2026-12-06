@@ -3850,7 +3850,7 @@
       var tr = x.closest('tr'); x.disabled = true;
       chamar('vldSalvar', [S.email, S.token, x.getAttribute('data-vls'), { principal: tr.querySelector('.vl-pri').value, outros: tr.querySelector('.vl-out').value, situacao: tr.querySelector('.vl-sit').value, obs: tr.querySelector('.vl-obs').value }], function (r) {
         if (!r.ok) { x.disabled = false; return aviso($('vl-msg'), 'erro', r.erro); }
-        chamar('vldDados', [S.email, S.token], function (r2) { if (r2.ok) { VL.d = r2; vldDesenhar(['ok', 'Salvo.']); } });
+        chamar('vldDados', [S.email, S.token], function (r2) { if (r2.ok) { VL.d = r2; vldDesenhar(['ok', r.aviso || 'Salvo.']); } });
       });
     }; });
     document.querySelectorAll('[data-vlc]').forEach(function (x) { x.onclick = function () { vldEnviar([x.getAttribute('data-vlc')], x); }; });
