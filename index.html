@@ -1802,6 +1802,176 @@
       '<div class="botoes"><a class="btn" target="_blank" href="https://movimentoarmypower.github.io/map-solidario/">Abrir o Portal MAP Solidário</a></div>' +
       '<p style="font-size:13px;color:var(--texto-suave);margin-top:10px">A gestão interna (painel geral, demandas, municípios, voluntariado, parceiros, doações, logística, Pet Solidário, comunicação e relatórios) vai aparecer aqui assim que o MAP OS for ligado ao portal.</p></div>';
   }
+   
+  var MSO = { d: null, mod: 'painel', filtro: 'abertos', q: '' };
+  var MSO_NOMES = { voluntario: 'Voluntário', empresa: 'Empresa', indicacao: 'Indicação', oferta: 'Oferta de materiais', contribuicao: 'Doação declarada', resgate: 'Pet: resgate', lar: 'Pet: lar temporário' };
+  var MSO_ETAPA = { novo: 'Novo', contato: 'Em contato', termo: 'Termo assinado', liberado: 'Liberado', inativo: 'Inativo', ativa: 'Parceria ativa', encerrada: 'Encerrada', abordagem: 'Em abordagem',
+    parceria: 'Virou parceria', sem_interesse: 'Sem interesse', validada: 'Validada', confirmada: 'Confirmada', entregue: 'Entregue', cancelada: 'Cancelada', comprovada: 'Aplicação comprovada',
+    invalida: 'Inválida', triagem: 'Triagem', atendimento: 'Em atendimento', encaminhado: 'Encaminhado', encerrado: 'Encerrado', verificado: 'Verificado', ativo: 'Ativo' };
+  sosProjSolidario = function () {
+    $('ha-corpo').innerHTML = '<p class="carregando">Lendo o Portal MAP Solidário...</p>';
+    sosChamar('msoDados', [], function (r) {
+      if (!r.ok) { $('ha-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      MSO.d = r; msoDesenhar();
+    });
+  };
+  function msoData(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? esc(s) : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+  function msoReais(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function msoDesenhar() {
+    var r = MSO.d, link = '<a class="btn" target="_blank" href="https://movimentoarmypower.github.io/map-solidario/">Abrir o Portal MAP Solidário</a>';
+    if (!r.configurado) {
+      $('sos-subbar').innerHTML = '';
+      $('ha-corpo').innerHTML = '<div class="card secao"><h2>MAP Solidário</h2><div class="botoes">' + link + '</div>' +
+        '<div class="msg alerta" style="margin-top:10px">A central de gestão ainda não está ligada ao portal. ' + (r.geral ? 'Falta colar duas informações no Apps Script do MAP OS (veja o passo a passo enviado na conversa). Depois disso, os cadastros, necessidades, municípios, doações e o Pet Solidário aparecem aqui sozinhos.' : 'A Gestão Geral está fazendo essa ligação.') + '</div></div>';
+      return;
+    }
+    var mods = [['painel', 'Painel geral'], ['demandas', 'Demandas e necessidades'], ['municipios', 'Municípios'], ['voluntarios', 'Voluntariado'], ['parceiros', 'Empresas e parceiros'],
+      ['doacoes', 'Doações e transparência'], ['logistica', 'Logística'], ['pet', 'Pet Solidário'], ['comunicacao', 'Comunicação'], ['relatorios', 'Relatórios e histórico']];
+    $('sos-subbar').innerHTML = '<div class="hpj-sub">' + mods.map(function (m) { return '<button class="btn pq ' + (m[0] === MSO.mod ? '' : 'claro') + '" data-msom="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+    document.querySelectorAll('[data-msom]').forEach(function (b) { b.onclick = function () { MSO.mod = b.getAttribute('data-msom'); MSO.q = ''; msoDesenhar(); }; });
+    var topo = '<div class="botoes" style="margin-bottom:8px">' + link + (r.planilha ? '<a class="btn claro" target="_blank" href="' + esc(r.planilha) + '">Planilha interna</a>' : '') +
+      '<span style="font-size:12px;color:var(--texto-suave);align-self:center">' + (r.mob ? 'Mobilização: <b>' + esc(r.mob.nome) + '</b>' + (r.mob.ativa ? '' : ' (encerrada)') + ' · ' : '') + 'leitura do portal agora' + (r.ultimaSinc ? ' · última verificação automática ' + esc(r.ultimaSinc) : '') + '</span></div>';
+    $('ha-corpo').innerHTML = topo + '<div id="mso-c"></div>';
+    ({ painel: msoPainel, demandas: msoDemandas, municipios: msoMunicipios, voluntarios: function () { msoCadastros(['voluntario'], 'Voluntariado'); }, parceiros: msoParceiros,
+      doacoes: msoDoacoes, logistica: msoLogistica, pet: function () { msoCadastros(['resgate', 'lar'], 'Pet Solidário'); }, comunicacao: msoComunicacao, relatorios: msoRelatorios })[MSO.mod]();
+  }
+  function msoAberto(c) { return ['novo', 'contato', 'triagem', 'atendimento', 'abordagem', 'validada', 'verificado', 'termo'].indexOf(c.status || 'novo') >= 0; }
+  function msoPainel() {
+    var r = MSO.d, i = r.indicadores || {}, cad = r.cadastros;
+    var conta = function (t, f) { return cad.filter(function (c) { return c.tipo === t && (!f || f(c)); }).length; };
+    var nums = [[conta('voluntario'), 'voluntários (' + conta('voluntario', function (c) { return c.status === 'novo'; }) + ' novos)'], [r.necessidades.filter(function (n) { return !n.atendida; }).length, 'necessidades em aberto'],
+      [r.cidades.length, 'municípios acompanhados'], [r.informes.filter(function (x) { return !x.estado || x.estado === 'recebido'; }).length, 'informes a verificar'],
+      [conta('empresa') + conta('indicacao'), 'empresas e indicações'], [conta('oferta'), 'ofertas de materiais'], [conta('resgate') + conta('lar'), 'Pet: resgates e lares'], [r.logistica.filter(function (l) { return ['Planejada', 'Em andamento'].indexOf(l.situacao) >= 0; }).length, 'logísticas em aberto']];
+    var h = '<div class="nums">' + nums.map(function (n) { return '<div class="num"><b>' + n[0] + '</b><span>' + n[1] + '</span></div>'; }).join('') + '</div>';
+    if (i && (i.declarado !== undefined)) h += '<div class="card secao"><h2>Transparência (números do portal)</h2><p>Declarado: <b>' + msoReais(i.declarado) + '</b> · Confirmado: <b>' + msoReais(i.confirmado) + '</b> · Comprovado: <b>' + msoReais(i.comprovado) + '</b></p></div>';
+    h += '<h2 style="margin-top:14px">Novidades e movimentações</h2>' + haTab(['Quando', 'Origem', 'O que', 'Resumo'], r.movimentos.slice(0, 25).map(function (m) { return '<tr><td><small>' + esc(m.data) + '</small></td><td>' + esc(m.origem) + '</td><td>' + esc(m.mov) + '<br><small>' + esc(m.tabela) + '</small></td><td><small>' + esc(m.resumo) + '</small></td></tr>'; }),
+      'As novidades aparecem aqui depois da primeira verificação automática (a cada 30 minutos).');
+    $('mso-c').innerHTML = h;
+  }
+  function msoIntCel(tabela, x, resumo) {
+    var t = x._int;
+    return '<td><small>' + (t ? [t.responsavel && 'Resp.: ' + esc(t.responsavel), t.prioridade && '<span class="selo ' + (t.prioridade === 'Urgente' ? 'ruim' : t.prioridade === 'Alta' ? 'alerta' : '') + '">' + esc(t.prioridade) + '</span>', t.andamento && esc(t.andamento)].filter(Boolean).join(' · ') + (t.obs ? '<br>' + esc(t.obs) : '') : '—') + '</small><br>' +
+      '<button class="btn pq claro" data-msoint="' + esc(tabela) + '|' + esc(x.id) + '" data-res="' + esc(resumo) + '">Gestão interna</button></td>';
+  }
+  function msoBusca(lista, campos) {
+    var q = (MSO.q || '').toLowerCase(); if (!q) return lista;
+    return lista.filter(function (x) { return campos.map(function (k) { return typeof x[k] === 'object' ? JSON.stringify(x[k] || '') : String(x[k] || ''); }).join(' ').toLowerCase().indexOf(q) >= 0; });
+  }
+  function msoFiltros(alvo) {
+    return '<div class="botoes">' + [['abertos', 'Em aberto'], ['todos', 'Todos']].map(function (f) { return '<button class="btn pq ' + (MSO.filtro === f[0] ? '' : 'claro') + '" data-msof="' + f[0] + '">' + f[1] + '</button>'; }).join('') +
+      '<input type="text" id="mso-q" placeholder="Procurar..." value="' + esc(MSO.q) + '" style="max-width:280px"></div>';
+  }
+  function msoLigarFiltros(fn) {
+    document.querySelectorAll('[data-msof]').forEach(function (b) { b.onclick = function () { MSO.filtro = b.getAttribute('data-msof'); fn(); }; });
+    var q = $('mso-q'); if (q) q.onchange = function () { MSO.q = q.value; fn(); };
+    msoLigarInterno();
+  }
+  function msoDemandas() {
+    var r = MSO.d, cid = {}; r.cidades.forEach(function (c) { cid[c.id] = c.nome; });
+    var nec = msoBusca(r.necessidades.filter(function (n) { return MSO.filtro === 'todos' || !n.atendida; }), ['item', 'titulo', 'categoria', 'notas', 'onde_entregar']);
+    var inf = msoBusca(r.informes.filter(function (x) { return MSO.filtro === 'todos' || !x.estado || x.estado === 'recebido'; }), ['cidade', 'texto']);
+    var h = msoFiltros() + '<h2>Necessidades (' + nec.length + ')</h2>' + haTab(['Necessidade', 'Município', 'Prioridade no portal', 'Atualizada', 'Situação', 'Gestão interna'], nec.map(function (n) {
+      var res = (n.item || n.titulo || '') + (n.quantidade ? ' (' + n.quantidade + ')' : '');
+      return '<tr><td><b>' + esc(res) + '</b>' + (n.categoria ? '<br><small>' + esc(n.categoria) + '</small>' : '') + (n.onde_entregar ? '<br><small>Entrega: ' + esc(n.onde_entregar) + '</small>' : '') + '</td><td>' + esc(cid[n.cidade_id] || n.cidade || '—') + '</td><td>' + esc(n.prioridade || '—') + '</td><td><small>' + msoData(n.atualizado) + '</small></td>' +
+        '<td>' + (n.atendida ? '<span class="selo ok">Atendida</span>' : '<span class="selo alerta">Em aberto</span>') + '</td>' + msoIntCel('necessidades', n, res) + '</tr>';
+    }), 'Nenhuma necessidade nesse filtro.');
+    h += '<h2 style="margin-top:16px">Informes de ocorrência (' + inf.length + ')</h2>' + haTab(['Recebido', 'Município', 'Relato', 'Situação no portal', 'Gestão interna'], inf.map(function (x) {
+      return '<tr><td><small>' + msoData(x.criado) + '</small></td><td>' + esc(x.cidade || '—') + '</td><td><small>' + esc(x.texto) + (x.contato ? '<br>Contato: ' + esc(x.contato) : '') + '</small></td><td>' + esc(x.estado || 'recebido') + '</td>' + msoIntCel('informes', x, (x.cidade || '') + ': ' + String(x.texto || '').slice(0, 80)) + '</tr>';
+    }), 'Nenhum informe nesse filtro.');
+    $('mso-c').innerHTML = h; msoLigarFiltros(msoDemandas);
+  }
+  function msoMunicipios() {
+    var r = MSO.d;
+    var nAb = function (id) { return r.necessidades.filter(function (n) { return n.cidade_id === id && !n.atendida; }).length; };
+    $('mso-c').innerHTML = haTab(['Município', 'Gravidade', 'Situação', 'Habitantes', 'Afetados', 'Desalojados', 'Residências danificadas', 'Necessidades em aberto', 'Atualizado'], r.cidades.map(function (c) {
+      return '<tr><td><b>' + esc(c.nome) + '</b>' + (c.uf ? ' / ' + esc(c.uf) : '') + (c.destaque ? ' <span class="selo ok">destaque</span>' : '') + '</td><td>' + esc(c.gravidade || '—') + '</td><td><small>' + esc(c.situacao || '—') + '</small></td><td>' + esc(c.habitantes == null ? '—' : c.habitantes) + '</td>' +
+        '<td>' + esc(c.afetados == null ? '—' : c.afetados) + '</td><td>' + esc(c.desalojados == null ? '—' : c.desalojados) + '</td><td>' + esc(c.residencias_danos == null ? '—' : c.residencias_danos) + '</td><td>' + nAb(c.id) + '</td><td><small>' + msoData(c.atualizado) + '</small></td></tr>';
+    }), 'Nenhum município cadastrado no portal.') + '<p style="font-size:13px;color:var(--texto-suave)">Os dados de cada município são atualizados pela equipe no próprio portal (área da equipe › Cidades e mapa).</p>';
+  }
+  function msoCadastros(tipos, titulo, extra) {
+    var r = MSO.d;
+    var l = msoBusca(r.cadastros.filter(function (c) { return tipos.indexOf(c.tipo) >= 0 && (MSO.filtro === 'todos' || msoAberto(c)); }), ['nome', 'cidade_pais', 'email', 'dados', 'status']);
+    var dadosTxt = function (o) { if (!o) return ''; return Object.keys(o).map(function (k) { var v = o[k]; return esc(k.replace(/_/g, ' ')) + ': ' + esc(Array.isArray(v) ? v.join(', ') : (v === true ? 'sim' : v === false ? 'não' : v)); }).join(' · '); };
+    var h = msoFiltros() + (extra || '') + '<h2>' + esc(titulo) + ' (' + l.length + ')</h2>' + haTab(['Recebido', 'Tipo', 'Nome e contato', 'Informações', 'Etapa no portal', 'Gestão interna'], l.map(function (c) {
+      return '<tr><td><small>' + msoData(c.criado) + '</small></td><td>' + esc(MSO_NOMES[c.tipo] || c.tipo) + (c.frente === 'pet' ? '<br><small>Pet</small>' : '') + '</td><td><b>' + esc(c.anonimo ? 'Anônimo' : c.nome) + '</b><br><small>' + esc([c.email, c.telefone, c.cidade_pais].filter(Boolean).join(' · ')) + '</small></td>' +
+        '<td><small>' + (c.valor != null ? '<b>' + msoReais(c.valor) + '</b><br>' : '') + dadosTxt(c.dados) + '</small></td><td>' + esc(MSO_ETAPA[c.status || 'novo'] || c.status) + '</td>' + msoIntCel('cadastros', c, (MSO_NOMES[c.tipo] || c.tipo) + ' · ' + (c.nome || '')) + '</tr>';
+    }), 'Nenhum cadastro nesse filtro.');
+    $('mso-c').innerHTML = h; msoLigarFiltros(function () { msoCadastros(tipos, titulo, extra); });
+  }
+  function msoParceiros() {
+    var r = MSO.d;
+    var inst = '<h2>Instituições e pontos de apoio no portal (' + r.instituicoes.length + ')</h2>' + haTab(['Nome', 'Tipo', 'Verificada'], r.instituicoes.map(function (x) { return '<tr><td><b>' + esc(x.nome) + '</b></td><td>' + esc(x.tipo || '—') + '</td><td>' + (x.verificada ? '<span class="selo ok">sim</span>' : '<span class="selo alerta">não</span>') + '</td></tr>'; }), 'Nenhuma instituição cadastrada.');
+    msoCadastros(['empresa', 'indicacao'], 'Empresas e indicações');
+    $('mso-c').insertAdjacentHTML('beforeend', '<div style="margin-top:16px">' + inst + '</div>');
+  }
+  function msoDoacoes() {
+    var r = MSO.d, cont = r.cadastros.filter(function (c) { return c.tipo === 'contribuicao'; });
+    var soma = function (st) { return cont.filter(function (c) { return st.indexOf(c.status || 'novo') >= 0; }).reduce(function (s, c) { return s + Number(c.valor || 0); }, 0); };
+    var extra = '<div class="nums"><div class="num"><b>' + msoReais(soma(['novo', 'confirmada', 'comprovada'])) + '</b><span>declarado</span></div><div class="num"><b>' + msoReais(soma(['confirmada', 'comprovada'])) + '</b><span>recebimento confirmado</span></div>' +
+      '<div class="num"><b>' + msoReais(soma(['comprovada'])) + '</b><span>aplicação comprovada</span></div><div class="num"><b>' + cont.filter(function (c) { return (c.status || 'novo') === 'novo'; }).length + '</b><span>doações aguardando confirmação</span></div></div>' +
+      '<p style="font-size:13px;color:var(--texto-suave)">O MAP não recebe dinheiro: as doações vão direto para instituições verificadas. Aqui a equipe acompanha a confirmação e a comprovação.</p>';
+    msoCadastros(['contribuicao', 'oferta'], 'Doações declaradas e ofertas de materiais', extra);
+  }
+  function msoLogistica() {
+    var r = MSO.d, ed = MSO.logEd || null;
+    var h = '<div class="card secao"><h2>' + (ed ? 'Atualizar ' + esc(ed.id) : 'Registrar coleta, estoque, transporte ou entrega') + '</h2><div class="duas"><div>' +
+      '<label>Tipo *</label><select id="lg-tipo">' + haOpc(r.logTipos, ed ? ed.tipo : 'Coleta') + '</select><label>Item ou carga *</label><input type="text" id="lg-item" value="' + esc(ed ? ed.item : '') + '">' +
+      '<label>Quantidade</label><input type="text" id="lg-qtd" value="' + esc(ed ? ed.qtd : '') + '"><label>Município</label><input type="text" id="lg-mun" value="' + esc(ed ? ed.municipio : '') + '"></div><div>' +
+      '<label>Origem</label><input type="text" id="lg-or" value="' + esc(ed ? ed.origem : '') + '"><label>Destino</label><input type="text" id="lg-de" value="' + esc(ed ? ed.destino : '') + '">' +
+      '<label>Responsável</label><input type="text" id="lg-resp" value="' + esc(ed ? ed.resp : '') + '"><div class="duas"><div><label>Data prevista</label><input type="date" id="lg-data" value="' + esc(ed ? ed.dataISO : '') + '"></div><div><label>Situação</label><select id="lg-sit">' + haOpc(r.logSit, ed ? ed.situacao : 'Planejada') + '</select></div></div></div></div>' +
+      '<label>Comprovante ou observação (link do comprovante de entrega, quem recebeu)</label><textarea id="lg-obs" style="min-height:60px">' + esc(ed ? ed.obs : '') + '</textarea>' +
+      '<div class="botoes"><button class="btn" id="lg-ok">Salvar</button>' + (ed ? '<button class="btn claro" id="lg-x">Cancelar edição</button>' : '') + '</div><div id="lg-msg"></div></div>';
+    h += '<h2 style="margin-top:14px">Logística (' + r.logistica.length + ')</h2>' + haTab(['Código', 'Tipo', 'Item', 'Rota', 'Responsável', 'Data', 'Situação', ''], r.logistica.map(function (l) {
+      return '<tr><td>' + esc(l.id) + '</td><td>' + esc(l.tipo) + '</td><td><b>' + esc(l.item) + '</b>' + (l.qtd ? '<br><small>' + esc(l.qtd) + '</small>' : '') + '</td><td><small>' + esc([l.origem, l.destino].filter(Boolean).join(' → ')) + (l.municipio ? '<br>' + esc(l.municipio) : '') + '</small></td>' +
+        '<td>' + esc(l.resp || '—') + '</td><td>' + esc(l.data || '—') + '</td><td><span class="selo ' + (/conclu|confirmada/i.test(l.situacao) ? 'ok' : /cancel/i.test(l.situacao) ? 'ruim' : 'alerta') + '">' + esc(l.situacao) + '</span>' + (l.obs ? '<br><small>' + esc(l.obs) + '</small>' : '') + '</td><td><button class="btn pq claro" data-lged="' + esc(l.id) + '">Atualizar</button></td></tr>';
+    }), 'Nenhum registro de logística ainda.');
+    $('mso-c').innerHTML = h;
+    if ($('lg-x')) $('lg-x').onclick = function () { MSO.logEd = null; msoLogistica(); };
+    $('lg-ok').onclick = function () { var b = this; b.disabled = true;
+      sosChamar('msoLogistica', [{ id: ed ? ed.id : '', tipo: $('lg-tipo').value, item: $('lg-item').value, qtd: $('lg-qtd').value, municipio: $('lg-mun').value, origem: $('lg-or').value, destino: $('lg-de').value, resp: $('lg-resp').value, data: $('lg-data').value, situacao: $('lg-sit').value, obs: $('lg-obs').value }], function (x) {
+        b.disabled = false; if (!x.ok) return aviso($('lg-msg'), 'erro', x.erro); MSO.logEd = null; MSO.mod = 'logistica'; sosProjSolidario(); }); };
+    document.querySelectorAll('[data-lged]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-lged'); MSO.logEd = r.logistica.filter(function (l) { return l.id === id; })[0]; msoLogistica(); window.scrollTo(0, 0); }; });
+  }
+  function msoComunicacao() {
+    var r = MSO.d;
+    var h = (r.gere ? '<div class="card secao"><h2>Registrar decisão</h2><div class="duas"><div><label>Assunto</label><input type="text" id="dc-as"></div><div><label>Quem decidiu</label><input type="text" id="dc-quem" placeholder="Ex.: reunião da coordenação de 06/12"></div></div>' +
+      '<label>Decisão *</label><textarea id="dc-txt" style="min-height:70px"></textarea><div class="botoes"><button class="btn" id="dc-ok">Registrar</button></div><div id="dc-msg"></div></div>' : '') +
+      '<h2 style="margin-top:14px">Decisões registradas (' + r.decisoes.length + ')</h2>' + haTab(['Data', 'Assunto', 'Decisão', 'Quem decidiu'], r.decisoes.map(function (x) { return '<tr><td><small>' + esc(x.data) + '</small></td><td>' + esc(x.assunto) + '</td><td>' + esc(x.decisao) + '</td><td><small>' + esc(x.quem || x.por) + '</small></td></tr>'; }), 'Nenhuma decisão registrada.') +
+      '<h2 style="margin-top:16px">Avisos publicados no portal (' + r.avisos.length + ')</h2>' + haTab(['Data', 'Aviso', 'Para quem'], r.avisos.map(function (a) { return '<tr><td><small>' + msoData(a.criado) + '</small></td><td><b>' + esc(a.titulo || '') + '</b><br><small>' + esc(a.texto || '') + '</small></td><td>' + (a.publico ? 'Público' : 'Comunidade' + (a.comunidade ? ' ' + esc(a.comunidade) : '')) + '</td></tr>'; }), 'Nenhum aviso no portal.') +
+      '<p style="font-size:13px;color:var(--texto-suave)">Avisos e grupos da comunidade são publicados no próprio portal (área da equipe › Avisos e Grupos). As conversas internas da equipe ficam em "Conversas", neste projeto.</p>';
+    $('mso-c').innerHTML = h;
+    if ($('dc-ok')) $('dc-ok').onclick = function () { var b = this; b.disabled = true;
+      sosChamar('msoDecisao', [{ assunto: $('dc-as').value, quem: $('dc-quem').value, decisao: $('dc-txt').value }], function (x) { b.disabled = false; if (!x.ok) return aviso($('dc-msg'), 'erro', x.erro); MSO.mod = 'comunicacao'; sosProjSolidario(); }); };
+  }
+  function msoRelatorios() {
+    var r = MSO.d, cad = r.cadastros, porTipo = {};
+    cad.forEach(function (c) { var k = MSO_NOMES[c.tipo] || c.tipo; porTipo[k] = porTipo[k] || {}; var e = MSO_ETAPA[c.status || 'novo'] || c.status; porTipo[k][e] = (porTipo[k][e] || 0) + 1; });
+    var h = '<h2>Cadastros por tipo e etapa</h2>' + haTab(['Tipo', 'Etapas'], Object.keys(porTipo).map(function (k) { return '<tr><td><b>' + esc(k) + '</b></td><td><small>' + Object.keys(porTipo[k]).map(function (e) { return esc(e) + ': ' + porTipo[k][e]; }).join(' · ') + '</small></td></tr>'; }), 'Sem cadastros.');
+    h += '<h2 style="margin-top:16px">Histórico do MAP OS (' + r.movimentos.length + ')</h2>' + haTab(['Quando', 'Origem', 'Registro', 'Movimento', 'Resumo', 'Por'], r.movimentos.map(function (m) { return '<tr><td><small>' + esc(m.data) + '</small></td><td>' + esc(m.origem) + '</td><td><small>' + esc(m.tabela) + (m.id ? '<br>' + esc(String(m.id).slice(0, 8)) : '') + '</small></td><td>' + esc(m.mov) + '</td><td><small>' + esc(m.resumo) + '</small></td><td><small>' + esc(m.por) + '</small></td></tr>'; }), 'Sem movimentações ainda.');
+    h += '<h2 style="margin-top:16px">Alterações feitas no portal (' + r.historico.length + ')</h2>' + haTab(['Quando', 'Quem', 'O que'], r.historico.map(function (x) { return '<tr><td><small>' + msoData(x.quando) + '</small></td><td><small>' + esc(x.quem || x.autor || x.email || '') + '</small></td><td><small>' + esc(x.acao || x.descricao || x.tabela || '') + (x.detalhe ? ' · ' + esc(typeof x.detalhe === 'object' ? JSON.stringify(x.detalhe).slice(0, 160) : x.detalhe) : '') + '</small></td></tr>'; }), 'Sem histórico no portal.');
+    $('mso-c').innerHTML = h;
+  }
+  function msoLigarInterno() {
+    var r = MSO.d;
+    document.querySelectorAll('[data-msoint]').forEach(function (b) { b.onclick = function () {
+      var p = b.getAttribute('data-msoint').split('|'), tabela = p[0], id = p.slice(1).join('|'), res = b.getAttribute('data-res');
+      var lista = tabela === 'cadastros' ? r.cadastros : tabela === 'necessidades' ? r.necessidades : r.informes, x = lista.filter(function (y) { return String(y.id) === id; })[0] || {}, t = x._int || {};
+      var etapas = tabela === 'cadastros' && r.gere ? (r.fluxo[x.tipo] || []) : [];
+      $('modal').style.display = 'grid';
+      $('modal-corpo').innerHTML = '<h2>Gestão interna</h2><p style="font-size:13px">' + esc(res) + '</p><p style="font-size:12px;color:var(--texto-suave)">Fica só no MAP OS. O público e os voluntários não veem.</p>' +
+        (r.gere ? '<label>Responsável</label><input type="text" id="gi-resp" value="' + esc(t.responsavel || '') + '"><div class="duas"><div><label>Prioridade</label><select id="gi-pri">' + haOpc(r.prioridades, t.prioridade || '', 'Escolha') + '</select></div><div><label>Andamento</label><select id="gi-and">' + haOpc(r.andamentos, t.andamento || '', 'Escolha') + '</select></div></div>' : '') +
+        (etapas.length ? '<label>Etapa no portal (muda também no portal)</label><select id="gi-et">' + etapas.map(function (e) { return '<option value="' + e + '"' + ((x.status || 'novo') === e ? ' selected' : '') + '>' + esc(MSO_ETAPA[e] || e) + '</option>'; }).join('') + '</select>' : '') +
+        (tabela === 'necessidades' && r.gere ? '<label><input type="checkbox" id="gi-at"' + (x.atendida ? ' checked' : '') + '> Necessidade atendida (muda também no portal)</label>' : '') +
+        '<label>Observação interna</label><textarea id="gi-obs" style="min-height:80px">' + esc(t.obs || '') + '</textarea>' +
+        '<div class="botoes" style="margin-top:12px"><button class="btn" id="gi-ok">Salvar</button><button class="btn claro" onclick="fecharModal()">Fechar</button></div><div id="gi-msg"></div>';
+      $('gi-ok').onclick = function () { var bt = this; bt.disabled = true;
+        var d = { tabela: tabela, id: id, resumo: res, obs: $('gi-obs').value };
+        if (r.gere) { d.responsavel = $('gi-resp').value; d.prioridade = $('gi-pri').value; d.andamento = $('gi-and').value; }
+        if ($('gi-et') && $('gi-et').value !== (x.status || 'novo')) { d.status = $('gi-et').value; d.tipo = x.tipo; }
+        if ($('gi-at') && $('gi-at').checked !== !!x.atendida) d.atendida = $('gi-at').checked;
+        sosChamar('msoInterno', [d], function (y) { bt.disabled = false; if (!y.ok) return aviso($('gi-msg'), 'erro', y.erro); fecharModal(); sosProjSolidario(); }); };
+    }; });
+  }
 </script>
 <script>
    
