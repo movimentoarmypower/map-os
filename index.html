@@ -3822,10 +3822,12 @@
       '<b>Não faz parte</b> tira a pessoa do acesso e do relatório semanal.</p>' +
       '<div class="botoes">' + ['A validar', 'Validada', 'Não faz parte', 'Todas'].map(function (s) { return '<button class="btn pq ' + (VL.filtro === s ? '' : 'claro') + '" data-vlf="' + s + '">' + s + ' (' + vldConta(s) + ')</button>'; }).join('') +
       (semConvite ? ' <button class="btn" id="vl-todos">Enviar convite às validadas sem convite (' + semConvite + ')</button>' : '') + '</div>' +
-      '<input type="text" id="vl-busca" placeholder="Buscar por nome, e-mail, matrícula ou frente..." value="' + esc(VL.busca) + '" style="max-width:420px">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input type="text" id="vl-busca" placeholder="Buscar por nome, e-mail, matrícula ou frente..." value="' + esc(VL.busca) + '" style="max-width:420px">' +
+      '<select id="vl-vinf" style="max-width:240px"><option value="">Todos os vínculos</option>' + (d.vinculos || []).map(function (v) { return '<option' + (VL.vinc === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>' +
+      '<p style="font-size:12px;margin:6px 0 0">A <b>frente / setor</b> vem do contrato no Cadastro Único. Se estiver errada, escreva a certa no campo da pessoa (mais de uma: separe com ponto e vírgula) e salve: a correção vale mais que o contrato, muda a equipe em que a pessoa aparece e não é desfeita pela atualização automática. Deixe vazio para voltar ao contrato. Em <b>Vínculo</b>, separe a equipe voluntária dos professores e profissionais parceiros.</p>' +
       '<p style="font-size:12px;color:var(--texto-suave);margin-bottom:0">E-mails que ainda podem sair hoje pela conta do MAP: ' + d.cota + '.</p></div>';
     var l = d.lista.filter(function (p) {
-      return (VL.filtro === 'Todas' || p.situacao === VL.filtro) && (!b || vlN([p.nome, p.mat, p.principal, p.outros, p.frentes].join(' ')).indexOf(b) >= 0);
+      return (VL.filtro === 'Todas' || p.situacao === VL.filtro) && (!VL.vinc || p.vinculo === VL.vinc) && (!b || vlN([p.nome, p.mat, p.principal, p.outros, p.frentes, p.frentesSis, p.vinculo].join(' ')).indexOf(b) >= 0);
     });
     h += l.length ? '<div style="overflow-x:auto"><table><thead><tr><th>Pessoa</th><th>E-mails</th><th>Frente / setor</th><th>Situação</th><th>Convite</th><th></th></tr></thead><tbody>' +
       l.map(function (p) {
@@ -3834,21 +3836,24 @@
           (p.contrato === 'Sim' ? '' : '<br><span class="selo ruim">Sem contrato ativo</span>') + '</td>' +
           '<td style="min-width:220px"><label>Principal</label><input type="email" class="vl-pri" value="' + esc(p.principal) + '">' +
           '<label>Outros (separe por vírgula)</label><input type="text" class="vl-out" value="' + esc(p.outros) + '"></td>' +
-          '<td>' + esc(p.frentes || '-') + '</td>' +
+          '<td style="min-width:220px"><label>Frente / setor certo</label><input type="text" class="vl-fr" list="vl-frentes" value="' + esc(p.frentesFix || p.frentesSis || '') + '">' +
+          '<small style="display:block">' + (p.frentesFix ? '<b>Corrigida.</b> Pelo contrato: ' + esc(p.frentesSis || '-') : 'Pelo contrato') + '</small>' +
+          '<label>Vínculo</label><select class="vl-vin">' + (d.vinculos || []).map(function (v) { return '<option' + (v === p.vinculo ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></td>' +
           '<td><select class="vl-sit">' + d.situacoes.map(function (s) { return '<option' + (s === p.situacao ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
           (p.validadaPor ? '<br><small>' + esc(p.validadaPor) + ' · ' + esc(p.validadaEm) + '</small>' : '') +
           '<label>Observação</label><input type="text" class="vl-obs" value="' + esc(p.obs) + '"></td>' +
           '<td>' + (p.convite ? esc(p.convite) + (p.convites > 1 ? '<br><small>' + p.convites + ' envios</small>' : '') : 'Não enviado') + '</td>' +
           '<td style="white-space:nowrap"><button class="btn pq" data-vls="' + k + '">Salvar</button><br><button class="btn pq claro" data-vlc="' + k + '" style="margin-top:6px"' +
           (p.situacao === 'Validada' && p.contrato === 'Sim' ? '' : ' disabled title="Valide a pessoa e salve antes de enviar"') + '>' + (p.convite ? 'Reenviar convite' : 'Enviar convite') + '</button></td></tr>';
-      }).join('') + '</tbody></table></div>' : '<div class="msg ok">Ninguém nesta lista.</div>';
+      }).join('') + '</tbody></table></div><datalist id="vl-frentes">' + (d.frentesConhecidas || []).map(function (f) { return '<option value="' + esc(f) + '"></option>'; }).join('') + '</datalist>' : '<div class="msg ok">Ninguém nesta lista.</div>';
     $('conteudo').innerHTML = h;
     if (msg) aviso($('vl-msg'), msg[0], msg[1]);
     document.querySelectorAll('[data-vlf]').forEach(function (x) { x.onclick = function () { VL.filtro = x.getAttribute('data-vlf'); vldDesenhar(); }; });
+    var vf = $('vl-vinf'); if (vf) vf.onchange = function () { VL.vinc = vf.value; vldDesenhar(); };
     var bu = $('vl-busca'); bu.oninput = function () { VL.busca = bu.value; clearTimeout(VL.t); VL.t = setTimeout(function () { vldDesenhar(); var x = $('vl-busca'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 400); };
     document.querySelectorAll('[data-vls]').forEach(function (x) { x.onclick = function () {
       var tr = x.closest('tr'); x.disabled = true;
-      chamar('vldSalvar', [S.email, S.token, x.getAttribute('data-vls'), { principal: tr.querySelector('.vl-pri').value, outros: tr.querySelector('.vl-out').value, situacao: tr.querySelector('.vl-sit').value, obs: tr.querySelector('.vl-obs').value }], function (r) {
+      chamar('vldSalvar', [S.email, S.token, x.getAttribute('data-vls'), { principal: tr.querySelector('.vl-pri').value, outros: tr.querySelector('.vl-out').value, situacao: tr.querySelector('.vl-sit').value, obs: tr.querySelector('.vl-obs').value, frentes: tr.querySelector('.vl-fr').value, vinculo: tr.querySelector('.vl-vin').value }], function (r) {
         if (!r.ok) { x.disabled = false; return aviso($('vl-msg'), 'erro', r.erro); }
         chamar('vldDados', [S.email, S.token], function (r2) { if (r2.ok) { VL.d = r2; vldDesenhar(['ok', r.aviso || 'Salvo.']); } });
       });
