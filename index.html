@@ -7111,6 +7111,89 @@
     };
     if (RSL.d) dec(); else rslCarregar(dec);
   };
+
+   
+  (function () { var st = document.createElement('style'); st.textContent = '#ats-area button{font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:10px;border:1px solid var(--mv-roxo-2,#6b2fa0);background:#fff;color:var(--mv-roxo-2,#6b2fa0);cursor:pointer}#ats-area input,#ats-area select{font:inherit;font-size:13px;padding:7px 10px;border:1px solid #d9cfe6;border-radius:10px;background:#fff}#ats-area table{width:100%;border-collapse:collapse;font-size:13px}#ats-area th,#ats-area td{padding:6px 8px;border-top:1px solid var(--borda,#eee);text-align:center}#ats-area th:first-child,#ats-area td:first-child{text-align:left}.ats-chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:12px;background:rgba(120,60,170,.08);margin:2px}'; document.head.appendChild(st); })();
+  var ATS = { d: null, busca: '', soEquipe: true, aberto: '' };
+  MVRH_SECOES[4][1].splice(1, 0, ['atividade', 'grafico', 'Atividade em todos os sistemas']);
+  MVRH_TIT.atividade = ['Atividade em todos os sistemas', 'O que cada pessoa fez nos últimos 6 meses: Portal MAP OS, Porta de Entrada, MAP Store, MAP Solidário, Health Army, Apps Script e Google Drive do MAP.'];
+  MVRH_TIT.meutrab = ['Meu trabalho em todos os sistemas', 'Seus acessos, a criação de cada sistema, as publicações e as implantações, mês a mês, inclusive o trabalho com o Claude.'];
+  var mvrhSecoesBase9 = mvrhSecoes;
+  mvrhSecoes = function () {
+    var l = mvrhSecoesBase9();
+    if (MVRH.d && MVRH.d.mary) l = l.map(function (g) { return g[0] === 'Acompanhamento' ? [g[0], g[1].concat([['meutrab', 'perfil', 'Meu trabalho (Gestão Geral)']])] : g; });
+    return l;
+  };
+  var ATS_MES_NOME = ['', 'jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function atsMes(m) { var p = m.split('-'); return ATS_MES_NOME[+p[1]] + '/' + p[0].slice(2); }
+  var mvrhIrBase9 = mvrhIr;
+  window.mvrhIr = mvrhIr = function (k) {
+    if (k !== 'atividade' && k !== 'meutrab') return mvrhIrBase9(k);
+    MVRH.sec = k; if (window.cvParar) cvParar();
+    var el = $('mvrh-corpo'); if (!el) return;
+    mvrhNav();
+    el.innerHTML = mvrhCab() + '<div id="ats-msg"></div><div id="ats-area"><p class="carregando">Carregando a atividade...</p></div>';
+    if (ATS.d) return atsDesenhar();
+    chamar('atsDados', [S.email, S.token], function (r) {
+      if (!$('ats-area')) return;
+      if (!r || !r.ok) { $('ats-area').innerHTML = '<div class="msg erro" style="display:block">' + esc((r && r.erro) || 'Não foi possível carregar.') + '</div>'; return; }
+      ATS.d = r; atsDesenhar();
+    });
+  };
+  function atsColeta() {
+    var c = ATS.d.coleta;
+    if (c.andamento && !c.pronto) return '<div class="msg alerta" style="display:block;margin-bottom:12px">A leitura dos últimos 6 meses (desde ' + esc(c.inicio) + ') está em andamento: ' + c.arquivos + ' arquivo(s) do Drive lidos até agora. Os números vão aumentar nas próximas horas.</div>';
+    if (!c.pronto) return '<div class="msg alerta" style="display:block;margin-bottom:12px">A leitura dos últimos 6 meses ainda não começou.</div>';
+    return '<p style="font-size:12px;color:var(--texto-suave)">Período: desde ' + esc(c.inicio) + '. Drive lido até ' + esc(c.ate) + '; Portal, GitHub e trabalho com o Claude atualizados em ' + esc(c.outras) + '. Atualiza sozinho todo dia.</p>';
+  }
+  function atsDesenhar() {
+    if (MVRH.sec === 'meutrab') return atsMeu();
+    var d = ATS.d, q = n2(ATS.busca);
+    var l = d.pessoas.filter(function (p) { return (!ATS.soEquipe || p.equipe) && (!q || n2(p.nome + ' ' + p.em).indexOf(q) >= 0); });
+    var tot = {}; d.meses.forEach(function (m) { tot[m] = 0; });
+    var sisTot = {};
+    l.forEach(function (p) { d.meses.forEach(function (m) { tot[m] += p.meses[m] ? p.meses[m].n : 0; }); Object.keys(p.sis).forEach(function (s) { sisTot[s] = (sisTot[s] || 0) + p.sis[s]; }); });
+    var h = atsColeta() +
+      '<div class="mvrh-box"><h3>' + mvIc('grafico') + 'Atividade por sistema</h3>' + (Object.keys(sisTot).length ? Object.keys(sisTot).sort(function (a, b) { return sisTot[b] - sisTot[a]; }).map(function (s) { return '<span class="ats-chip"><b>' + esc(s) + '</b> ' + sisTot[s] + '</span>'; }).join('') : '<p class="vazio">Ainda sem atividade lida.</p>') + '</div>' +
+      '<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input id="ats-busca" placeholder="Procurar pessoa" value="' + esc(ATS.busca) + '" style="flex:1;min-width:200px">' +
+      '<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="ats-eq"' + (ATS.soEquipe ? ' checked' : '') + ' style="width:auto"> Só a equipe</label>' +
+      '<button type="button" id="ats-rec">Atualizar</button></div>' +
+      '<div class="mvrh-box" style="overflow-x:auto"><table><tr><th>Pessoa</th>' + d.meses.map(function (m) { return '<th>' + atsMes(m) + '</th>'; }).join('') + '<th>Total</th><th>Última atividade</th></tr>' +
+      '<tr style="font-weight:700"><td>Todos (' + l.length + ')</td>' + d.meses.map(function (m) { return '<td>' + tot[m] + '</td>'; }).join('') + '<td>' + d.meses.reduce(function (s, m) { return s + tot[m]; }, 0) + '</td><td></td></tr>' +
+      l.slice(0, 300).map(function (p) {
+        var zerado = d.meses.slice(-1)[0] && !(p.meses[d.meses.slice(-1)[0]]) && !(p.meses[d.meses.slice(-2)[0]]);
+        var linha = '<tr data-atsp="' + esc(p.em) + '" style="cursor:pointer"><td><b>' + esc(p.nome || p.em) + '</b>' + (p.nome ? '<br><small>' + esc(p.em) + '</small>' : '') + '</td>' +
+          d.meses.map(function (m) { var x = p.meses[m]; return '<td' + (!x ? ' style="color:#c0392b"' : '') + '>' + (x ? x.n : '0') + '</td>'; }).join('') +
+          '<td><b>' + p.total + '</b></td><td' + (zerado ? ' style="color:#c0392b;font-weight:700"' : '') + '>' + esc(p.ultimo) + '</td></tr>';
+        if (ATS.aberto === p.em) linha += '<tr><td colspan="' + (d.meses.length + 3) + '" style="text-align:left;background:rgba(120,60,170,.04)">' +
+          d.meses.filter(function (m) { return p.meses[m]; }).map(function (m) { var x = p.meses[m]; return '<div style="margin:4px 0"><b>' + atsMes(m) + ':</b> ' + Object.keys(x.sis).sort(function (a, b) { return x.sis[b] - x.sis[a]; }).map(function (s) { return '<span class="ats-chip">' + esc(s) + ' ' + x.sis[s] + '</span>'; }).join('') + '</div>'; }).join('') + '</td></tr>';
+        return linha;
+      }).join('') + '</table>' + (l.length > 300 ? '<p style="font-size:12px">Mostrando 300 de ' + l.length + '. Use a busca.</p>' : '') +
+      '<p style="font-size:12px;color:var(--texto-suave);margin-top:8px">Cada número soma as ações do mês: entradas no Portal, registros feitos no sistema, arquivos criados ou enviados e edições em planilhas, documentos e projetos do MAP. Clique na pessoa para ver por sistema. Em vermelho: meses sem nenhuma atividade e quem não aparece nos dois últimos meses.</p></div>';
+    $('ats-area').innerHTML = h;
+    var b = $('ats-busca'), t; b.oninput = function () { clearTimeout(t); t = setTimeout(function () { ATS.busca = b.value; atsDesenhar(); var nb = $('ats-busca'); nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); }, 400); };
+    $('ats-eq').onchange = function () { ATS.soEquipe = this.checked; atsDesenhar(); };
+    $('ats-rec').onclick = function () { ATS.d = null; mvrhIr(MVRH.sec); };
+    document.querySelectorAll('[data-atsp]').forEach(function (tr) { tr.onclick = function () { var e = tr.getAttribute('data-atsp'); ATS.aberto = ATS.aberto === e ? '' : e; atsDesenhar(); }; });
+  }
+  function atsMeu() {
+    var d = ATS.d, m = d.meu;
+    if (!m) { $('ats-area').innerHTML = '<p class="vazio">Esta área é só da Gestão Geral.</p>'; return; }
+    var maxM = Math.max.apply(null, [1].concat(d.meses.map(function (x) { return m.meses[x] || 0; })));
+    var sis = Object.keys(m.sis).sort(function (a, b) { return m.sis[b].n - m.sis[a].n; });
+    var h = atsColeta() +
+      '<div class="mvrh-box"><h3>' + mvIc('grafico') + 'Seu trabalho mês a mês</h3>' + d.meses.map(function (x) { var v = m.meses[x] || 0; return '<div class="mvrh-barra"><span>' + atsMes(x) + '</span><i><b style="width:' + Math.round(v / maxM * 100) + '%;background:#8a3fb5"></b></i><span>' + v + '</span></div>'; }).join('') +
+      '<p style="font-size:12px;color:var(--texto-suave);margin:8px 0 0">Soma o que foi feito pelas suas contas (pessoal e do MAP). As gravações automáticas dos sistemas, que usam a conta do MAP, também entram em "Editou".</p></div>' +
+      '<div class="mvrh-box" style="overflow-x:auto"><h3>' + mvIc('maleta') + 'Por sistema</h3><table><tr><th>Sistema</th><th>Primeira atividade no período</th><th>Última</th>' + d.meses.map(function (x) { return '<th>' + atsMes(x) + '</th>'; }).join('') + '<th>Total</th></tr>' +
+      sis.map(function (s) { var x = m.sis[s]; return '<tr><td><b>' + esc(s) + '</b><br><small>' + Object.keys(m.tipos).filter(function (k) { return k.indexOf(s + '|') === 0; }).map(function (k) { return esc(k.split('|')[1]) + ': ' + m.tipos[k]; }).join(' · ') + '</small></td><td>' + esc(x.primeiro) + '</td><td>' + esc(x.ultimo) + '</td>' +
+        d.meses.map(function (y) { return '<td>' + (x.meses[y] || 0) + '</td>'; }).join('') + '<td><b>' + x.n + '</b></td></tr>'; }).join('') + '</table></div>';
+    var grupos = {}; m.itens.forEach(function (i) { var mm = i.d.slice(3); (grupos[mm] = grupos[mm] || []).push(i); });
+    h += '<div class="mvrh-box"><h3>' + mvIc('relogio') + 'Criações, publicações e implantações</h3>' +
+      (m.itens.length ? Object.keys(grupos).map(function (mm) { return '<details class="pend"' + (mm === Object.keys(grupos)[0] ? ' open' : '') + '><summary>' + esc(mm) + ' · ' + grupos[mm].length + '</summary>' +
+        grupos[mm].map(function (i) { return '<div style="font-size:13px;margin:4px 0"><b>' + esc(i.d.slice(0, 5)) + '</b> · <span class="ats-chip">' + esc(i.sis) + '</span> ' + esc(i.tipo) + ': ' + esc(i.item) + '</div>'; }).join('') + '</details>'; }).join('')
+        : '<p class="vazio">Ainda sem itens lidos.</p>') + '</div>';
+    $('ats-area').innerHTML = h;
+  }
 </script>
 </body>
 </html>
