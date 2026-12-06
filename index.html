@@ -1138,6 +1138,7 @@
     if (sosChefia()) l.push(['acomp', 'Acompanhamento geral']);
     if (veAss) l.push(['assistidos', sosTudo() ? 'Pedidos e curadoria' : 'Assistidos do meu projeto']);
     if (veAss) l.push(['atendimento', 'Registrar atendimento']);
+    if (veAss) l.push(['consultas', 'Agenda de consultas']);
     l.push(['projetos', 'Projetos e capacidade']);
     if (d.geral || d.fin) l.push(['fundo', 'Fundo Emergencial']);
     l.push(['acoes', 'Ações, campanhas e parcerias']);
@@ -1160,7 +1161,7 @@
       abas.map(function (a) { return '<button class="btn ' + (a[0] === SOSX.aba ? '' : 'claro') + '" data-sosaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
       '<button class="btn claro" onclick="ir(\'guia:sos-armys\')">Como usar</button></div><div id="ha-corpo"></div>';
     document.querySelectorAll('[data-sosaba]').forEach(function (b) { b.onclick = function () { SOSX.aba = b.getAttribute('data-sosaba'); sosDesenhar(); }; });
-    ({ conversas: function () { cvTela('sos-armys', 'ha-corpo'); }, painel: sosPainel, acomp: sosAcomp, assistidos: sosLista, atendimento: sosAtendimento, projetos: sosProjetos, fundo: sosFundo, acoes: sosAcoes,
+    ({ conversas: function () { cvTela('sos-armys', 'ha-corpo'); }, painel: sosPainel, acomp: sosAcomp, assistidos: sosLista, atendimento: sosAtendimento, consultas: sosConsultasTela, projetos: sosProjetos, fundo: sosFundo, acoes: sosAcoes,
       eventos: haEventos, pautas: haPautas, relatorios: sosRelatorio, tarefas: sosTarefasTela, acessos: sosAcessos })[SOSX.aba]();
   }
   function sosAberto(a) { return !/encerrad|arquivad|duplicad/i.test(a.situacao); }
@@ -1293,7 +1294,7 @@
     document.querySelectorAll('[data-sfdisp]').forEach(function (b) { b.onclick = function () { var x = a.docs[+b.getAttribute('data-sfdisp')]; var m = prompt('Motivo para dispensar "' + x.item + '":'); if (m) sosChamar('sosDocSituacao', [pront, x.item, 'dispensar', { motivo: m }], depois); }; });
     document.querySelectorAll('[data-sfalt]').forEach(function (b) { b.onclick = function () { var x = a.docs[+b.getAttribute('data-sfalt')]; var alt = prompt('Qual documento substitui "' + x.item + '"?'); if (!alt) return; var m = prompt('Motivo da troca:'); if (m) sosChamar('sosDocSituacao', [pront, x.item, 'alternativa', { motivo: m, alternativa: alt }], depois); }; });
     if (tudo) {
-      $('sf-enc').onclick = function () { sosChamar('sosEncaminhar', [pront, { destino: $('sf-dest').value, motivo: $('sf-motivo').value, autorizou: $('sf-encaut').checked }], depois); };
+      $('sf-enc').onclick = function () { sosChamar('sosEncaminhar', [pront, { destino: $('sf-dest').value, motivo: $('sf-motivo').value, autorizou: $('sf-encaut').checked }], function (r) { if (r.ok && r.ih) alert('Encaminhado. A inscrição ' + r.ih + ' já está na triagem do projeto no Health Army.'); depois(r); }); };
       $('sf-validar').onclick = function () { sosChamar('sosValidarDocs', [pront, false], depois); };
       $('sf-validar2').onclick = function () { sosChamar('sosValidarDocs', [pront, true], depois); };
       $('sf-pedir').onclick = function () { sosPedirDocsTela(pront); };
@@ -1340,6 +1341,7 @@
     h += '<h2 style="margin-top:18px">Últimos atendimentos</h2>' + haTab(['Data', 'Prontuário', 'Nome', 'Projeto', 'Tipo', 'Presença', 'Duração', 'Prontuário enviado'],
       d.atendimentos.map(function (x) { return '<tr><td>' + esc(x.data) + '</td><td>' + esc(x.pront) + '</td><td>' + esc(x.nome) + '</td><td>' + esc(x.projeto) + '</td><td>' + esc(x.tipo) + '</td><td>' + esc(x.presenca) + '</td><td>' + esc(x.duracao ? x.duracao + ' min' : '') + '</td><td>' + esc(x.pront_ok) + '</td></tr>'; }), 'Nenhum atendimento registrado.');
     $('ha-corpo').innerHTML = h;
+    if (SOSX.pre) { var P = SOSX.pre; SOSX.pre = null; if ($('sa-pac')) $('sa-pac').value = P.pront; if ($('sa-proj')) $('sa-proj').value = P.projeto; if (P.dataISO) $('sa-data').value = P.dataISO; aviso($('sa-msg'), 'ok', 'Consulta ' + P.id + ' marcada como realizada. Agora anexe o prontuário e registre o atendimento.'); }
     $('sa-enviar').onclick = function () {
       var b = this; b.disabled = true; aviso($('sa-msg'), 'ok', 'Enviando...');
       haArq($('sa-pront')).then(function (arq) {
@@ -1350,6 +1352,73 @@
   }
 
    
+   
+  function sosConsultasTela() {
+    $('ha-corpo').innerHTML = '<p class="carregando">Carregando a agenda de consultas...</p>';
+    sosChamar('sosConsultas', [], function (r) {
+      if (!r.ok) { $('ha-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      SOSX.cs = r; sosConsultasDesenhar();
+    });
+  }
+  function sosConsultasDesenhar(msg) {
+    var r = SOSX.cs, d = SOSX.d, ed = SOSX.csEd || null;
+    var ativos = d.assistidos.filter(sosAberto);
+    var abertas = r.consultas.filter(function (x) { return ['Agendada', 'Confirmada', 'Remarcada'].indexOf(x.situacao) >= 0; });
+    var hist = r.consultas.filter(function (x) { return abertas.indexOf(x) < 0; }).reverse();
+    var h = '';
+    if (r.projetos.length) {
+      h += '<div class="card"><h2>' + (ed ? 'Remarcar ' + esc(ed.id) : 'Marcar consulta') + '</h2><p style="font-size:13px;color:var(--texto-suave)">Consultas do jurídico, da assistente social e dos outros projetos do SOS. A pessoa atendida <b>não</b> recebe e-mail automático: avise pelo canal seguro combinado (está na ficha). Quem atende recebe um aviso sem dados pessoais.</p><div class="duas"><div>' +
+        '<label>Assistido *</label><select id="sc-pac">' + (ativos.map(function (a) { return '<option value="' + esc(a.pront) + '"' + (ed && ed.pront === a.pront ? ' selected' : '') + '>' + esc(a.pront + ' · ' + a.nome) + '</option>'; }).join('') || '<option value="">Nenhum assistido em aberto</option>') + '</select>' +
+        '<label>Projeto *</label><select id="sc-proj">' + haOpc(r.projetos, ed ? ed.projeto : r.projetos[0]) + '</select>' +
+        '<label>Quem atende *</label><select id="sc-prof"></select>' +
+        '<label>Observação (sem detalhes íntimos)</label><input type="text" id="sc-obs" value="' + esc(ed ? ed.obs : '') + '" placeholder="Ex.: primeira consulta, levar documentos"></div><div>' +
+        '<div class="duas"><div><label>Data *</label><input type="date" id="sc-data" value="' + esc(ed ? ed.dataISO : '') + '"></div><div><label>Hora *</label><input type="time" id="sc-hora" value="' + esc(ed ? ed.hora : '') + '"></div></div>' +
+        '<div class="duas"><div><label>Duração</label><select id="sc-dur">' + haOpc(['50', '30', '45', '60', '90'], ed ? ed.duracao : '50') + '</select></div><div><label>Modalidade</label><select id="sc-mod">' + haOpc(r.modalidades, ed ? ed.modalidade : 'On-line') + '</select></div></div>' +
+        '<label>Link ou local (só a equipe vê)</label><input type="text" id="sc-local" value="' + esc(ed ? ed.local : '') + '"></div></div>' +
+        '<div class="botoes"><button class="btn" id="sc-ok">' + (ed ? 'Remarcar' : 'Marcar consulta') + '</button>' + (ed ? '<button class="btn claro" id="sc-x">Cancelar edição</button>' : '') + '</div><div id="sc-msg"></div></div>';
+    }
+    var linha = function (x, acoes) {
+      return '<tr><td><b>' + esc(x.data) + '</b><br><small>' + esc(x.hora) + ' · ' + esc(x.duracao) + ' min</small></td><td>' + esc(x.pront) + '<br><small>' + esc(x.nome) + '</small></td><td>' + esc(x.projeto) + '</td><td>' + esc(x.profNome) + '</td>' +
+        '<td><small>' + esc(x.modalidade) + (x.local ? '<br>' + (/^https:/.test(x.local) ? '<a target="_blank" href="' + esc(x.local) + '">link</a>' : esc(x.local)) : '') + '</small></td><td>' + (acoes ? acoes(x) : esc(x.situacao)) + (x.obs ? '<br><small>' + esc(x.obs) + '</small>' : '') + '</td></tr>';
+    };
+    h += '<h2 style="margin-top:16px">Próximas consultas (' + abertas.length + ')</h2>' + haTab(['Quando', 'Assistido', 'Projeto', 'Quem atende', 'Como', ''], abertas.map(function (x) {
+      return linha(x, function (x) {
+        return '<span class="selo ' + (x.situacao === 'Confirmada' ? 'ok' : 'alerta') + '">' + esc(x.situacao) + '</span><br>' + (x.situacao !== 'Confirmada' ? '<button class="btn pq claro" data-scs="' + esc(x.id) + '" data-v="Confirmada">Confirmada</button> ' : '') +
+          '<button class="btn pq" data-scs="' + esc(x.id) + '" data-v="Realizada">Realizada</button> <button class="btn pq claro" data-scs="' + esc(x.id) + '" data-v="Faltou">Faltou</button> ' +
+          '<button class="btn pq claro" data-sced="' + esc(x.id) + '">Remarcar</button> <button class="btn pq claro" data-scs="' + esc(x.id) + '" data-v="Cancelada">Cancelar</button>';
+      });
+    }), 'Nenhuma consulta marcada.');
+    h += '<h2 style="margin-top:16px">Histórico (' + hist.length + ')</h2>' + haTab(['Quando', 'Assistido', 'Projeto', 'Quem atende', 'Como', 'Situação'], hist.slice(0, 80).map(function (x) { return linha(x); }), 'Nada no histórico ainda.');
+    $('ha-corpo').innerHTML = h;
+    if (msg) aviso($('sc-msg') || $('ha-corpo'), msg[0], msg[1]);
+    var profs = function () {
+      var p = $('sc-proj').value, l = r.profissionais.filter(function (x) { return x.projeto.toLowerCase() === p.toLowerCase(); });
+      if (!l.some(function (x) { return x.email === r.eu; })) l = l.concat([{ email: r.eu, nome: 'Eu (' + (SOSX.d.nome || r.eu) + ')' }]);
+      $('sc-prof').innerHTML = l.map(function (x) { return '<option value="' + esc(x.email) + '"' + (ed && ed.profEmail === x.email ? ' selected' : '') + '>' + esc(x.nome + (x.funcao ? ' · ' + x.funcao : '')) + '</option>'; }).join('');
+    };
+    if ($('sc-proj')) { profs(); $('sc-proj').onchange = profs; }
+    if ($('sc-x')) $('sc-x').onclick = function () { SOSX.csEd = null; sosConsultasDesenhar(); };
+    if ($('sc-ok')) $('sc-ok').onclick = function () {
+      var b = this; b.disabled = true;
+      sosChamar('sosConsultaSalvar', [{ id: ed ? ed.id : '', pront: $('sc-pac').value, projeto: $('sc-proj').value, profEmail: $('sc-prof').value, data: $('sc-data').value, hora: $('sc-hora').value,
+        duracao: $('sc-dur').value, modalidade: $('sc-mod').value, local: $('sc-local').value, obs: $('sc-obs').value }], function (x) {
+        b.disabled = false; if (!x.ok) return aviso($('sc-msg'), 'erro', x.erro);
+        SOSX.csEd = null; sosChamar('sosConsultas', [], function (r2) { if (r2.ok) SOSX.cs = r2; sosConsultasDesenhar(['ok', 'Consulta ' + x.id + ' salva. Lembre de avisar a pessoa pelo canal seguro.']); });
+      });
+    };
+    document.querySelectorAll('[data-sced]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-sced'); SOSX.csEd = r.consultas.filter(function (x) { return x.id === id; })[0]; sosConsultasDesenhar(); window.scrollTo(0, 0); }; });
+    document.querySelectorAll('[data-scs]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-scs'), v = b.getAttribute('data-v');
+      if (v === 'Cancelada' && !confirm('Cancelar a consulta ' + id + '?')) return;
+      b.disabled = true;
+      sosChamar('sosConsultaSituacao', [id, v, ''], function (x) {
+        if (!x.ok) { b.disabled = false; return alert(x.erro); }
+        if (v === 'Realizada') { SOSX.pre = { id: id, pront: x.pront, projeto: x.projeto, dataISO: x.dataISO }; return telaSOS('atendimento'); }
+        sosConsultasTela();
+      });
+    }; });
+  }
+
   function sosProjetos() {
     var d = SOSX.d;
     var pode = function (p) { return sosChefia() || d.coord.some(function (x) { return x.toLowerCase() === p.nome.toLowerCase(); }); };
@@ -7757,6 +7826,7 @@
   function fpjDesenharProj() {
     var p = FPJ.d, pj = p.projeto, pp = p.papel, l = [['pvisao', 'Visão do projeto']];
     if (fpjEh('Aula / curso')) l.push(['chamada', 'Alunos e chamada']);
+    if (fpjEh('Consultoria / mentoria')) l.push(['consultas', 'Consultas e agenda']);
     if (pp.publica) l.push(['lanc', 'Lançamentos']);
     l.push(['mural', 'Mural da comunidade']);
     l.push(['conversas', 'Conversas e planejamento']);
@@ -7773,6 +7843,7 @@
     if (FPJ.aba === 'pvisao') return fpjVisao();
     if (FPJ.aba === 'chamada') { FPJ.chFixo = pj.nome; CH.filtro = { proj: pj.nome, sit: 'abertas', q: '' }; return chTela(area, el); }
     if (FPJ.aba === 'lanc') return fpjLanc();
+    if (FPJ.aba === 'consultas') return fpcTela();
     if (FPJ.aba === 'mural') return fpjMural();
     if (FPJ.aba === 'conversas') return fpjConversas();
     if (FPJ.aba === 'pedidos') return fpjPedidos();
@@ -7902,8 +7973,8 @@
       if (!r.ok) { $('conteudo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
       var n = 0, conf = 0; r.frentes.forEach(function (f) { f.projetos.forEach(function (p) { n++; if (p.conferido) conf++; }); });
       var h = '<h1>Projetos e tipos</h1><p class="sub-tit">' + conf + ' de ' + n + ' projetos conferidos. Marque os tipos de cada projeto e clique em "Salvar esta frente". O tipo define os botões da área do projeto.</p>' +
-        '<div class="card secao"><ul style="font-size:13px;margin:0 0 0 18px"><li><b>Aula / curso:</b> alunos, chamada por turma, agenda das aulas e lista de espera.</li><li><b>Atendimento sigiloso:</b> atendidos, registro restrito, agenda, triagem e encaminhamento (próxima etapa).</li>' +
-        '<li><b>Consultoria / mentoria:</b> agenda com o profissional e registro simples do atendimento (próxima etapa).</li><li><b>Ação / evento / produto:</b> equipe, lançamentos, mural, conversas, pedidos e tarefas.</li><li><b>Parceiro externo / aplicativo:</b> lançamentos, mural, conversas e pedidos.</li></ul>' +
+        '<div class="card secao"><ul style="font-size:13px;margin:0 0 0 18px"><li><b>Aula / curso:</b> alunos, chamada por turma, agenda das aulas e lista de espera.</li><li><b>Atendimento sigiloso:</b> fica na área do SOS Armys (sigilo, prontuário, agenda de consultas e encaminhamentos).</li>' +
+        '<li><b>Consultoria / mentoria:</b> consultas e agenda: horários livres, consulta marcada com aviso por e-mail e registro do atendimento.</li><li><b>Ação / evento / produto:</b> equipe, lançamentos, mural, conversas, pedidos e tarefas.</li><li><b>Parceiro externo / aplicativo:</b> lançamentos, mural, conversas e pedidos.</li></ul>' +
         '<p style="font-size:12px;color:var(--texto-suave);margin:6px 0 0">A lista vem do Catálogo de projetos (inativos não aparecem). O Health Army já tem os tipos dele na própria área.</p></div>';
       h += r.frentes.map(function (f) {
         return '<div class="card secao" style="margin-top:12px"><h2>' + esc(f.nome) + '</h2>' + (f.projetos.length ? haTab(['Projeto', 'Situação'].concat(r.tipos), f.projetos.map(function (p) {
@@ -7920,6 +7991,73 @@
           document.querySelectorAll('tr[data-fpjrow="' + id + '"] .selo').forEach(function (s) { s.className = 'selo ok'; s.textContent = 'conferido'; }); });
       }; });
     });
+  }
+   
+  var FPC = { d: null, ed: null, filtro: 'proximas' };
+  function fpcTela() {
+    FPC.ed = null;
+    $('fr-corpo').innerHTML = '<p class="carregando">Carregando a agenda...</p>';
+    chamar('fpjConsultas', [S.email, S.token, FPJ.area, FPJ.proj], function (r) {
+      if (!r.ok) { $('fr-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      FPC.d = r; fpcDesenhar();
+    });
+  }
+  function fpcAbertas(x) { return ['Horário livre', 'Agendada'].indexOf(x.situacao) >= 0; }
+  function fpcDesenhar(msg) {
+    var r = FPC.d, ed = FPC.ed, pj = FPJ.d.projeto;
+    var profs = r.gere ? r.profissionais : r.profissionais.filter(function (x) { return x.email === r.eu; });
+    var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    var ab = r.consultas.filter(fpcAbertas), hist = r.consultas.filter(function (x) { return !fpcAbertas(x); }).reverse();
+    var livres = ab.filter(function (x) { return x.situacao === 'Horário livre'; }).length, marc = ab.length - livres;
+    var h = '<div class="nums"><div class="num"><b>' + marc + '</b><span>consultas marcadas</span></div><div class="num"><b>' + livres + '</b><span>horários livres</span></div>' +
+      '<div class="num"><b>' + r.consultas.filter(function (x) { return x.situacao === 'Realizada'; }).length + '</b><span>atendimentos realizados</span></div></div>';
+    h += '<div class="card secao"><h2>' + (ed ? (ed.situacao === 'Horário livre' ? 'Marcar pessoa no horário ' : 'Remarcar ') + esc(ed.id) : 'Novo horário ou consulta') + '</h2>' +
+      '<p style="font-size:13px;color:var(--texto-suave);margin:0 0 6px">Sem pessoa, fica como <b>horário livre</b> da agenda. Com nome e e-mail, a consulta fica <b>marcada</b> e a pessoa recebe a confirmação por e-mail.</p><div class="duas"><div>' +
+      '<label>Quem atende *</label><select id="fc-prof">' + profs.map(function (x) { return '<option value="' + esc(x.email) + '"' + ((ed ? ed.profEmail : r.eu) === x.email ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>' +
+      '<div class="duas"><div><label>Data *</label><input type="date" id="fc-data" value="' + esc(ed ? ed.dataISO : '') + '"></div><div><label>Hora *</label><input type="time" id="fc-hora" value="' + esc(ed ? ed.hora : '') + '"></div></div>' +
+      '<div class="duas"><div><label>Duração</label><select id="fc-dur">' + haOpc(['30', '45', '60', '20', '90'], ed ? ed.duracao : '30') + '</select></div><div><label>Modalidade</label><select id="fc-mod">' + haOpc(r.modalidades, ed ? ed.modalidade : 'On-line') + '</select></div></div>' +
+      '<label>Link da reunião ou endereço</label><input type="text" id="fc-local" value="' + esc(ed ? ed.local : '') + '" placeholder="https://meet.google.com/..."></div><div>' +
+      '<label>Nome da pessoa atendida</label><input type="text" id="fc-pes" value="' + esc(ed ? ed.pessoa : '') + '">' +
+      '<label>E-mail da pessoa</label><input type="text" id="fc-pem" value="' + esc(ed ? ed.pessoaEmail : '') + '">' +
+      '<label>Matrícula MAP (se tiver)</label><input type="text" id="fc-mat" value="' + esc(ed ? ed.mat : '') + '">' +
+      '<label>Assunto</label><input type="text" id="fc-ass" value="' + esc(ed ? ed.assunto : '') + '" placeholder="Ex.: análise de currículo, mentoria de vendas"></div></div>' +
+      '<div class="botoes"><button class="btn" id="fc-ok">Salvar</button>' + (ed ? '<button class="btn claro" id="fc-x">Cancelar edição</button>' : '') + '</div><div id="fc-msg"></div></div>';
+    var linha = function (x, acoes) {
+      return '<tr><td><b>' + esc(x.data) + '</b><br><small>' + esc(x.hora) + ' · ' + esc(x.duracao) + ' min</small></td><td>' + esc(x.profNome) + '</td><td>' + (x.pessoa ? '<b>' + esc(x.pessoa) + '</b><br><small>' + esc(x.pessoaEmail) + (x.mat ? ' · ' + esc(x.mat) : '') + '</small>' : '<span class="selo ok">Horário livre</span>') + '</td>' +
+        '<td>' + esc(x.assunto || '—') + '</td><td><small>' + esc(x.modalidade) + (x.local ? '<br>' + (/^https:/.test(x.local) ? '<a target="_blank" href="' + esc(x.local) + '">link</a>' : esc(x.local)) : '') + '</small></td><td>' + (acoes ? acoes(x) : esc(x.situacao) + (x.registro ? '<br><small>' + esc(x.registro) + '</small>' : '') + (x.proximos ? '<br><small><b>Próximos passos:</b> ' + esc(x.proximos) + '</small>' : '')) + '</td></tr>';
+    };
+    var pode = function (x) { return r.gere || x.profEmail === r.eu; };
+    h += '<h2 style="margin-top:16px">Agenda (' + ab.length + ')</h2>' + haTab(['Quando', 'Quem atende', 'Pessoa', 'Assunto', 'Como', ''], ab.map(function (x) {
+      return linha(x, function (x) {
+        if (!pode(x)) return esc(x.situacao);
+        return x.situacao === 'Horário livre' ? '<button class="btn pq" data-fced="' + esc(x.id) + '">Marcar pessoa</button> <button class="btn pq claro" data-fcreg="' + esc(x.id) + '" data-sit="Cancelada">Tirar</button>'
+          : '<button class="btn pq" data-fcreg="' + esc(x.id) + '">Registrar</button> <button class="btn pq claro" data-fced="' + esc(x.id) + '">Remarcar</button>';
+      });
+    }), 'Nenhum horário na agenda. Crie os horários livres ou marque uma consulta acima.');
+    h += '<h2 style="margin-top:16px">Histórico (' + hist.length + ')</h2>' + haTab(['Quando', 'Quem atende', 'Pessoa', 'Assunto', 'Como', 'Situação e registro'], hist.slice(0, 80).map(function (x) { return linha(x); }), 'Nenhum atendimento registrado ainda.');
+    $('fr-corpo').innerHTML = h;
+    if (msg) aviso($('fc-msg'), msg[0], msg[1]);
+    if ($('fc-x')) $('fc-x').onclick = function () { FPC.ed = null; fpcDesenhar(); };
+    $('fc-ok').onclick = function () {
+      var b = this; b.disabled = true;
+      chamar('fpjConsultaSalvar', [S.email, S.token, FPJ.area, { id: ed ? ed.id : '', projeto: pj.nome, profEmail: $('fc-prof').value, data: $('fc-data').value, hora: $('fc-hora').value, duracao: $('fc-dur').value,
+        modalidade: $('fc-mod').value, local: $('fc-local').value, pessoa: $('fc-pes').value, pessoaEmail: $('fc-pem').value, mat: $('fc-mat').value, assunto: $('fc-ass').value }], function (x) {
+        b.disabled = false; if (!x.ok) return aviso($('fc-msg'), 'erro', x.erro);
+        FPC.ed = null; chamar('fpjConsultas', [S.email, S.token, FPJ.area, FPJ.proj], function (r2) { if (r2.ok) FPC.d = r2; fpcDesenhar(['ok', (x.avisou ? 'Consulta ' + x.id + ' marcada e a pessoa recebeu a confirmação por e-mail.' : 'Salvo (' + x.id + ').')]); });
+      });
+    };
+    document.querySelectorAll('[data-fced]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-fced'); FPC.ed = r.consultas.filter(function (x) { return x.id === id; })[0]; fpcDesenhar(); window.scrollTo(0, 0); }; });
+    document.querySelectorAll('[data-fcreg]').forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute('data-fcreg'), x = r.consultas.filter(function (y) { return y.id === id; })[0], fixa = b.getAttribute('data-sit');
+      $('modal').style.display = 'grid';
+      $('modal-corpo').innerHTML = '<h2>' + (fixa ? 'Tirar o horário ' : 'Registrar a consulta ') + esc(id) + '</h2><p style="font-size:13px">' + esc(x.data + ' às ' + x.hora + (x.pessoa ? ' · ' + x.pessoa : '')) + '</p>' +
+        '<label>O que aconteceu *</label><select id="fr-sit">' + haOpc(fixa ? ['Cancelada'] : ['Realizada', 'Faltou', 'Cancelada'], fixa || 'Realizada') + '</select>' +
+        (fixa ? '' : '<label>Resumo do atendimento (o que foi visto e orientado)</label><textarea id="fr-reg" style="min-height:100px"></textarea><label>Próximos passos combinados</label><textarea id="fr-prox" style="min-height:60px"></textarea>') +
+        '<div class="botoes" style="margin-top:12px"><button class="btn" id="fr-ok">Salvar</button><button class="btn claro" onclick="fecharModal()">Fechar</button></div><div id="fr-m"></div>';
+      $('fr-ok').onclick = function () { var bt = this; bt.disabled = true;
+        chamar('fpjConsultaRegistrar', [S.email, S.token, FPJ.area, pj.nome, id, { situacao: $('fr-sit').value, registro: $('fr-reg') ? $('fr-reg').value : '', proximos: $('fr-prox') ? $('fr-prox').value : '' }], function (y) {
+          bt.disabled = false; if (!y.ok) return aviso($('fr-m'), 'erro', y.erro); fecharModal(); fpcTela(); }); };
+    }; });
   }
 </script>
 </body>
