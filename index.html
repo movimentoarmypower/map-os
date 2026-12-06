@@ -1362,6 +1362,7 @@
   }
   function sosConsultasDesenhar(msg) {
     var r = SOSX.cs, d = SOSX.d, ed = SOSX.csEd || null;
+    if (SOSX.proj) { var pf = r.projetos.filter(function (x) { return sosEq(x, SOSX.proj); })[0]; if (pf) r = Object.assign({}, r, { projetos: [pf], consultas: r.consultas.filter(function (x) { return sosEq(x.projeto, pf); }) }); }
     var ativos = d.assistidos.filter(sosAberto);
     var abertas = r.consultas.filter(function (x) { return ['Agendada', 'Confirmada', 'Remarcada'].indexOf(x.situacao) >= 0; });
     var hist = r.consultas.filter(function (x) { return abertas.indexOf(x) < 0; }).reverse();
@@ -1616,6 +1617,190 @@
         '<label>Data da assinatura *</label><input type="date" id="tm-data"><label>Link do documento assinado</label><input type="text" id="tm-link" placeholder="https://..."><label>ou anexe o PDF assinado</label><input type="file" id="tm-arq" accept=".pdf,image/*"><button class="btn" id="tm-ok" style="margin-top:10px">Registrar termo e liberar o acesso</button>');
       $('tm-ok').onclick = function () { var bt = this; bt.disabled = true; haArq($('tm-arq')).then(function (arq) { sosChamar('sosTermoRegistrar', [{ email: em, data: $('tm-data').value, link: $('tm-link').value, arquivo: arq }], function (r) { bt.disabled = false; sosDepois('acessos')(r); }); }).catch(function (e) { bt.disabled = false; aviso($('md-msg'), 'erro', e.message); }); };
     }; });
+  }
+   
+  var SOS_PJ = [
+    { nome: 'Acolhe Army', desc: 'Acolhimento, pedidos de ajuda, curadoria e encaminhamentos. Administra o Portal de Campanhas MAP.',
+      abas: [['visao', 'Visão do projeto'], ['assistidos', 'Pedidos e curadoria'], ['atendimento', 'Atendimentos e consultas'], ['campanhas', 'Portal de Campanhas'], ['equipe', 'Equipe'], ['plano', 'Planejamento'], ['conversas', 'Conversas'], ['tarefas', 'Tarefas e relatório']] },
+    { nome: 'Combate Army', desc: 'Defesa pessoal: aulões em várias cidades, alunas e encaminhamentos recebidos.',
+      abas: [['visao', 'Visão do projeto'], ['encaminhados', 'Encaminhamentos recebidos'], ['aulas', 'Aulões e alunas'], ['equipe', 'Equipe'], ['plano', 'Planejamento'], ['conversas', 'Conversas'], ['tarefas', 'Tarefas e relatório']] },
+    { nome: 'Fundo Emergencial', desc: 'Solicitações, autorizações, campanhas, entradas e saídas do Fundo, com comprovantes.',
+      abas: [['fundo', 'Fundo Emergencial'], ['equipe', 'Equipe'], ['conversas', 'Conversas'], ['tarefas', 'Tarefas e relatório']] },
+    { nome: 'JusArmy', desc: 'Orientação jurídica gratuita, consultas e a mobilização Sua Voz Importa (com o B-ARMY Unidos).',
+      abas: [['visao', 'Visão do projeto'], ['encaminhados', 'Assistidos encaminhados'], ['atendimento', 'Atendimentos e consultas'], ['voz', 'Sua Voz Importa'], ['equipe', 'Equipe'], ['plano', 'Planejamento'], ['conversas', 'Conversas'], ['tarefas', 'Tarefas e relatório']] },
+    { nome: 'MAP Solidário', desc: 'Mobilizações em catástrofes (com o Army Old) e o Pet Solidário.',
+      abas: [['visao', 'Visão do projeto'], ['solidario', 'Portal e gestão MAP Solidário'], ['equipe', 'Equipe'], ['plano', 'Planejamento'], ['conversas', 'Conversas'], ['tarefas', 'Tarefas e relatório']] }
+  ];
+  SOSX.proj = ''; SOSX.paba = 'visao'; SOSX.psub = '';
+  function sosEq(a, b) { return String(a || '').toLowerCase().trim() === String(b || '').toLowerCase().trim(); }
+  function sosMeuProj(nome) { var d = SOSX.d; return (d.coord || []).concat(d.prof || []).some(function (p) { return sosEq(p, nome); }); }
+  function sosVeProj(p) {
+    var d = SOSX.d;
+    if (p.nome === 'Fundo Emergencial') return !!d.fundo || sosMeuProj(p.nome);
+    return sosTudo() || sosMeuProj(p.nome) || (d.equipeProj || []).some(function (x) { return sosEq(x, p.nome); });
+  }
+  function sosPj() { return SOS_PJ.filter(function (p) { return p.nome === SOSX.proj; })[0]; }
+  function sosAbasProj(p) {
+    var d = SOSX.d, ve = sosTudo() || sosMeuProj(p.nome);
+    return p.abas.filter(function (a) {
+      if (a[0] === 'assistidos') return sosTudo();
+      if (a[0] === 'encaminhados' || a[0] === 'atendimento') return ve;
+      if (a[0] === 'fundo') return !!d.fundo;
+      return true;
+    });
+  }
+  sosAbas = function () {
+    var d = SOSX.d, l = [];
+    if (sosTudo()) l.push(['painel', 'Visão geral']);
+    l.push(['projetos', 'Projetos']);
+    l.push(['capacidade', 'Projetos e capacidade']);
+    if (d.extra && d.extra.verEventos) l.push(['eventos', 'Eventos e campanhas']);
+    l.push(['acoes', 'Ações, campanhas e parcerias']);
+    if (d.extra && d.extra.verPautas) l.push(['pautas', 'Marketing, pautas e calendário']);
+    if (d.geral || (d.coord || []).length) l.push(['acessos', d.geral ? 'Acessos da equipe' : 'Minha equipe']);
+    if (sosChefia()) l.push(['acomp', 'Acompanhamento geral']);
+    return l;
+  };
+  var sosAbaProjeto = { assistidos: 'assistidos', atendimento: 'atendimento', consultas: 'atendimento', fundo: 'fundo', tarefas: 'tarefas', relatorios: 'tarefas', conversas: 'conversas', encaminhados: 'encaminhados', equipe: 'equipe', plano: 'plano' };
+  function sosIrAba_(aba) {
+    var paba = sosAbaProjeto[aba] || aba;
+    if (!sosAbaProjeto[aba]) { SOSX.proj = ''; SOSX.aba = aba; return; }
+    if (!SOSX.proj) SOSX.proj = aba === 'fundo' ? 'Fundo Emergencial' : 'Acolhe Army';
+    var p = sosPj();
+    if (p && paba === 'assistidos' && !p.abas.some(function (a) { return a[0] === 'assistidos'; })) paba = 'encaminhados';
+    SOSX.paba = paba;
+    SOSX.psub = aba === 'consultas' ? 'consultas' : aba === 'relatorios' ? 'relatorio' : aba === 'atendimento' ? 'registrar' : SOSX.psub;
+  }
+  telaSOS = function (aba) {
+    if (aba) sosIrAba_(aba); else SOSX.proj = '';
+    $('conteudo').innerHTML = '<p class="carregando">Carregando o SOS Armys...</p>';
+    sosChamar('sosAbrir', [], function (r) {
+      if (!r.ok) { $('conteudo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      SOSX.d = r;
+      window.MKTX = { d: r, recarregar: telaSOS, frente: 'SOS Armys' };
+      sosDesenhar();
+    });
+  };
+  sosDesenhar = function () {
+    var d = SOSX.d;
+    if (SOSX.proj) { var p = sosPj(); if (p && sosVeProj(p)) return sosDesenharProj(p); SOSX.proj = ''; }
+    var abas = sosAbas();
+    if (!abas.some(function (a) { return a[0] === SOSX.aba; })) SOSX.aba = abas[0][0];
+    var outros = function (l) { return l.filter(function (p) { return p !== 'Acolhe Army'; }); };
+    var papel = d.geral ? 'Gestão Geral do SOS Armys' : [d.assist ? 'Assistente Geral' : '', d.aux ? 'Auxiliar Geral' : '', d.acolhe ? 'Acolhe Army' : '',
+      outros(d.coord).length ? 'Coordenação: ' + outros(d.coord).join(', ') : '', d.prof.length ? 'Profissional: ' + d.prof.join(', ') : '', d.fin ? 'Financeiro do Fundo' : '',
+      d.mktProj.length ? 'Marketing' : '', d.eventosProj.length ? 'Eventos e campanhas' : '', d.equipeProj.length ? 'Equipe: ' + d.equipeProj.join(', ') : ''].filter(Boolean).join(' · ');
+    $('conteudo').innerHTML = '<h1>SOS Armys</h1><p class="sub-tit">Frente · ' + esc(papel) + ' · todo atendimento do SOS é gratuito e sigiloso</p><div class="botoes">' +
+      abas.map(function (a) { return '<button class="btn pq ' + (a[0] === SOSX.aba ? '' : 'claro') + '" data-sosaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
+      '<button class="btn pq claro" onclick="ir(\'guia:sos-armys\')">Como usar</button></div><div id="ha-corpo"></div>';
+    document.querySelectorAll('[data-sosaba]').forEach(function (b) { b.onclick = function () { SOSX.aba = b.getAttribute('data-sosaba'); sosDesenhar(); }; });
+    ({ painel: sosPainel, projetos: sosProjCards, capacidade: sosProjetos, eventos: haEventos, pautas: haPautas, acoes: sosAcoes, acessos: sosAcessos, acomp: sosAcomp })[SOSX.aba]();
+  };
+  function sosProjCards() {
+    var d = SOSX.d, l = SOS_PJ.filter(sosVeProj);
+    var info = function (nome) { return d.projetos.filter(function (x) { return sosEq(x.nome, nome); })[0] || {}; };
+    var ativos = function (nome) { return d.assistidos.filter(function (a) { return sosAberto(a) && (a.encs || []).some(function (e) { return sosEq(e.destino, nome) && !/^recusado|conclu/i.test(e.situacao); }); }).length; };
+    $('ha-corpo').innerHTML = l.length ? '<p class="vazio" style="padding:0 0 6px">Clique num projeto para abrir a área dele.</p><div class="hpj-grade">' + l.map(function (p) {
+      var i = info(p.nome), n = p.nome === 'Acolhe Army' ? d.assistidos.filter(sosAberto).length : ativos(p.nome);
+      return '<div class="hpj-card" data-sospj="' + esc(p.nome) + '"><h3>' + esc(p.nome) + '</h3><p>' + esc(p.desc) + '</p>' +
+        (i.situacaoOper ? '<p><span class="selo ' + (/pausad/i.test(i.situacaoOper) ? 'ruim' : /confirmar/i.test(i.situacaoOper) ? 'alerta' : 'ok') + '">' + esc(i.situacaoOper) + '</span></p>' : '') +
+        (p.nome !== 'Fundo Emergencial' && p.nome !== 'MAP Solidário' ? '<p>' + n + (p.nome === 'Acolhe Army' ? ' pedido(s) em aberto' : ' assistido(s) encaminhado(s) em aberto') + '</p>' : '') + '</div>';
+    }).join('') + '</div>' : '<p class="vazio">Nenhum projeto liberado para você.</p>';
+    document.querySelectorAll('[data-sospj]').forEach(function (c) { c.onclick = function () { SOSX.proj = c.getAttribute('data-sospj'); SOSX.paba = ''; SOSX.psub = ''; window.scrollTo(0, 0); sosDesenhar(); }; });
+  }
+  function sosVoltarFrente() { SOSX.proj = ''; SOSX.aba = 'projetos'; sosDesenhar(); }
+  function sosDesenharProj(p) {
+    var d = SOSX.d, abas = sosAbasProj(p);
+    if (!abas.some(function (a) { return a[0] === SOSX.paba; })) SOSX.paba = abas[0][0];
+    var papel = d.geral ? 'Gestão Geral' : sosChefia() ? 'Assistente Geral' : (d.coord || []).some(function (x) { return sosEq(x, p.nome); }) ? 'Coordenação' : sosMeuProj(p.nome) ? 'Profissional' : d.acolhe ? 'Acolhe Army' : 'Equipe';
+    $('conteudo').innerHTML = '<div class="hpj-topo"><button class="hpj-volta" onclick="sosVoltarFrente()">‹ SOS Armys</button></div><h1>' + esc(p.nome) + '</h1><p class="sub-tit">Projeto do SOS Armys · ' + esc(papel) + ' · gratuito e sigiloso</p><div class="botoes">' +
+      abas.map(function (a) { return '<button class="btn ' + (a[0] === SOSX.paba ? '' : 'claro') + '" data-sospa="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div id="sos-subbar"></div><div id="ha-corpo"></div>';
+    document.querySelectorAll('[data-sospa]').forEach(function (b) { b.onclick = function () { SOSX.paba = b.getAttribute('data-sospa'); SOSX.psub = ''; sosDesenhar(); }; });
+    var f = {
+      visao: function () { sosProjVisao(p); },
+      assistidos: sosLista,
+      encaminhados: function () { sosSoDoProjeto(p.nome, sosLista); },
+      atendimento: function () { sosProjAtend(p); },
+      fundo: sosFundo,
+      equipe: function () { sosProjEquipe(p); },
+      plano: function () { $('ha-corpo').innerHTML = '<div id="sos-sub"></div>'; plNaFrente('', 'sos-sub'); },
+      conversas: function () { $('ha-corpo').innerHTML = '<div id="sos-sub"></div>'; cvTela('sos-armys', 'sos-sub'); sosCvFiltro(p.nome, 0); },
+      tarefas: function () { sosProjTarefas(p); },
+      campanhas: sosProjCampanhas,
+      aulas: sosProjAulas,
+      voz: sosProjVoz,
+      solidario: sosProjSolidario
+    };
+    f[SOSX.paba]();
+  }
+  
+  function sosSoDoProjeto(nome, fn) {
+    var d = SOSX.d, orig = d.assistidos;
+    d.assistidos = orig.filter(function (a) { return sosEq(a.projeto, nome) || (a.encs || []).some(function (e) { return sosEq(e.destino, nome) && !/^recusado/i.test(e.situacao); }); });
+    try { fn(); } finally { d.assistidos = orig; }
+  }
+  function sosProjVisao(p) {
+    var d = SOSX.d, i = d.projetos.filter(function (x) { return sosEq(x.nome, p.nome); })[0] || {};
+    var eq = (d.equipe || []).filter(function (x) { return sosEq(x.projeto, p.nome); });
+    var meus = d.assistidos.filter(function (a) { return sosAberto(a) && (p.nome === 'Acolhe Army' || sosEq(a.projeto, p.nome) || (a.encs || []).some(function (e) { return sosEq(e.destino, p.nome) && !/^recusado|conclu/i.test(e.situacao); })); });
+    var at = (d.atendimentos || []).filter(function (x) { return sosEq(x.projeto, p.nome); });
+    var h = '<div class="nums"><div class="num"><b>' + meus.length + '</b><span>' + (p.nome === 'Acolhe Army' ? 'pedidos em aberto' : 'assistidos em aberto') + '</span></div>' +
+      '<div class="num"><b>' + at.length + '</b><span>atendimentos registrados (recentes)</span></div><div class="num"><b>' + eq.length + '</b><span>na equipe (com acesso)</span></div></div>';
+    h += '<div class="card secao"><h2>Situação do projeto</h2><p style="font-size:14px">' + esc(p.desc) + '</p><p><b>Situação operacional:</b> ' + esc(i.situacaoOper || 'A confirmar') + (i.capacidade ? '<br><b>Capacidade:</b> ' + esc(i.capacidade) : '') + (i.servicos ? '<br><b>Serviços:</b> ' + esc(i.servicos) : '') + '</p>' +
+      '<p style="font-size:13px;color:var(--texto-suave)">A situação e a capacidade são atualizadas em "Projetos e capacidade", na frente.</p></div>';
+    $('ha-corpo').innerHTML = h;
+  }
+  function sosSubBar(l, atual, fn) {
+    $('sos-subbar').innerHTML = '<div class="hpj-sub">' + l.map(function (x) { return '<button class="btn pq ' + (x[0] === atual ? '' : 'claro') + '" data-sossub="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    document.querySelectorAll('[data-sossub]').forEach(function (b) { b.onclick = function () { SOSX.psub = b.getAttribute('data-sossub'); fn(); }; });
+  }
+  function sosProjAtend(p) {
+    var sub = SOSX.psub === 'consultas' ? 'consultas' : 'registrar';
+    sosSubBar([['consultas', 'Agenda de consultas'], ['registrar', 'Registrar atendimento']], sub, function () { sosProjAtend(p); });
+    if (sub === 'consultas') return sosConsultasTela();
+    var fn = function () { sosAtendimento(); var sel = $('sa-proj'); if (sel) for (var i = 0; i < sel.options.length; i++) if (sosEq(sel.options[i].value, p.nome)) sel.value = sel.options[i].value; };
+    if (p.nome === 'Acolhe Army') fn(); else sosSoDoProjeto(p.nome, fn);
+  }
+  function sosProjEquipe(p) {
+    var d = SOSX.d, eq = (d.equipe || []).filter(function (x) { return sosEq(x.projeto, p.nome); });
+    var h = haTab(['Nome', 'Função', 'Termo de confidencialidade'], eq.map(function (x) { return '<tr><td><b>' + esc(x.nome) + '</b>' + (x.email ? '<br><small>' + esc(x.email) + '</small>' : '') + '</td><td>' + esc(x.funcao || '—') + '</td><td>' + (x.termo ? '<span class="selo ok">assinado em ' + esc(x.termo) + '</span>' : '<span class="selo alerta">pendente</span>') + '</td></tr>'; }),
+      (d.geral || (d.coord || []).length) ? 'Ninguém com acesso a este projeto ainda.' : 'A lista da equipe é vista pela coordenação e pela Gestão Geral.');
+    h += '<p style="font-size:13px;color:var(--texto-suave)">Para incluir ou retirar pessoas, use "' + (d.geral ? 'Acessos da equipe' : 'Minha equipe') + '" na frente. O acesso só vale depois do termo de confidencialidade registrado pela Gestão Geral. Contratos e renovações ficam na ficha de cada pessoa no RH e SAM.</p>';
+    if (d.geral || (d.coord || []).length) h += '<div class="botoes"><button class="btn pq claro" onclick="SOSX.proj=\'\';SOSX.aba=\'acessos\';sosDesenhar()">Abrir ' + (d.geral ? 'Acessos da equipe' : 'Minha equipe') + '</button></div>';
+    $('ha-corpo').innerHTML = h;
+  }
+  function sosProjTarefas(p) {
+    var sub = SOSX.psub === 'relatorio' ? 'relatorio' : 'tarefas';
+    sosSubBar([['tarefas', 'Tarefas'], ['relatorio', 'Relatório semanal']], sub, function () { sosProjTarefas(p); });
+    if (sub === 'relatorio') return sosRelatorio();
+    var d = SOSX.d, orig = d.tarefas;
+    if (Array.isArray(orig)) d.tarefas = orig.filter(function (t) { return !t.projeto || sosEq(t.projeto, p.nome) || /todos|geral|sos/i.test(String(t.projeto)); });
+    try { sosTarefasTela(); } finally { d.tarefas = orig; }
+  }
+  function sosCvFiltro(nome, n) {
+    var box = $('sos-sub'); if (!box) return;
+    var cards = box.querySelectorAll('[data-cvg]');
+    if (!cards.length && n < 40 && /Carregando/.test(box.textContent)) return setTimeout(function () { sosCvFiltro(nome, n + 1); }, 250);
+    var k = String(nome).toLowerCase();
+    cards.forEach(function (c) { var id = c.getAttribute('data-cvg') || ''; if (id.indexOf('A:') === 0 && !/:coord$/.test(id) && c.textContent.toLowerCase().indexOf(k) < 0) c.style.display = 'none'; });
+  }
+  function sosProjCampanhas() {
+    $('ha-corpo').innerHTML = '<div class="card secao"><h2>Portal de Campanhas MAP</h2><p style="font-size:14px">Portal público das campanhas do MAP (Roxo Pela Vida | Armys Contra o Feminicídio, Armys Contra o Câncer, Segurança do Lar e as próximas), administrado pelo Acolhe Army. Cada campanha tem a sua coordenação e a sua equipe; aqui a coordenação do Acolhe Army e a Gestão Geral acompanham o andamento.</p>' +
+      '<div class="msg alerta">O Portal de Campanhas está em construção. Quando for publicado, este botão abre o portal e mostra aqui as campanhas, as equipes, as inscrições pendentes e os números para o relatório.</div></div>' +
+      '<p style="font-size:13px;color:var(--texto-suave)">Enquanto isso, as campanhas continuam registradas em "Ações, campanhas e parcerias", na frente.</p>';
+  }
+  function sosProjAulas() {
+    $('ha-corpo').innerHTML = '<div class="card secao"><h2>Aulões e alunas</h2><p style="font-size:14px">Agenda dos aulões de defesa pessoal por cidade e a lista de alunas, com chamada.</p><div class="msg alerta">Aguardando as informações do Combate Army (cidades, formato dos aulões e inscrição das alunas) para montar esta parte.</div></div>';
+  }
+  function sosProjVoz() {
+    $('ha-corpo').innerHTML = '<div class="card secao"><h2>Sua Voz Importa</h2><p style="font-size:14px">Mobilização do MAP, por meio do JusArmy, em parceria com o B-ARMY Unidos, sobre os problemas nos shows do BTS no Brasil.</p>' +
+      '<div class="botoes"><a class="btn" target="_blank" href="https://movimentoarmypower.github.io/sua-voz-importa/">Abrir o painel público de relatos</a><button class="btn claro" onclick="ir(\'area:jus-voz\')">Área Técnica (credenciamentos, demandas e dossiê)</button></div>' +
+      '<p style="font-size:13px;color:var(--texto-suave);margin-top:10px">O novo Portal Sua Voz Importa (profissionais, créditos e apoiadores, comunidade e área de trabalho da equipe) está em planejamento e vai aparecer aqui.</p></div>';
+  }
+  function sosProjSolidario() {
+    $('ha-corpo').innerHTML = '<div class="card secao"><h2>MAP Solidário</h2><p style="font-size:14px">Mobilizações em catástrofes e o Pet Solidário. O portal público recebe voluntários, necessidades, ofertas, parcerias e doações declaradas.</p>' +
+      '<div class="botoes"><a class="btn" target="_blank" href="https://movimentoarmypower.github.io/map-solidario/">Abrir o Portal MAP Solidário</a></div>' +
+      '<p style="font-size:13px;color:var(--texto-suave);margin-top:10px">A gestão interna (painel geral, demandas, municípios, voluntariado, parceiros, doações, logística, Pet Solidário, comunicação e relatórios) vai aparecer aqui assim que o MAP OS for ligado ao portal.</p></div>';
   }
 </script>
 <script>
@@ -7582,7 +7767,7 @@
     cards.forEach(function (c) { var id = c.getAttribute('data-cvg') || ''; if (id.indexOf('A:') === 0 && !/:coord$/.test(id) && hpjN(c.textContent).indexOf(k) < 0) c.style.display = 'none'; });
   }
   var hpjPlNaFrenteBase = plNaFrente;
-  plNaFrente = function (area, el) { PL.projFixo = el === 'hpj-sub' ? HPJ.proj : el === 'fpj-sub' ? FPJ.proj : ''; hpjPlNaFrenteBase(area, el); };
+  plNaFrente = function (area, el) { PL.projFixo = el === 'hpj-sub' ? HPJ.proj : el === 'fpj-sub' ? FPJ.proj : el === 'sos-sub' ? SOSX.proj : ''; hpjPlNaFrenteBase(area, el); };
   var hpjPlDesenharBase = plDesenhar;
   plDesenhar = function () {
     if (PL.projFixo && PL.d && !PL.d.__hpj) {
