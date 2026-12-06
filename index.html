@@ -1986,6 +1986,337 @@
    
   sosProjVoz = function () { VOZX.dentro = true; VOZX.aba = VOZX.aba || 'painel'; telaVoz(); };
 
+
+   
+  var CMP = { d: null, mod: 'painel', f: {} };
+  var CMP_PORTAL = 'https://movimentoarmypower.github.io/campanhas/';
+  sosProjCampanhas = function () {
+    $('ha-corpo').innerHTML = '<p class="carregando">Carregando o Portal de Campanhas...</p>';
+    sosChamar('campAbrir', [], function (r) {
+      if (!r.ok) { $('sos-subbar').innerHTML = ''; $('ha-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      CMP.d = r; cmpDesenhar();
+    });
+  };
+  function cmpRecarregar(mod) { if (mod) CMP.mod = mod; $('modal').style.display = 'none'; sosProjCampanhas(); }
+  function cmpFechar() { $('modal').style.display = 'none'; }
+  function cmpModal(h) { $('modal').style.display = 'grid'; $('modal-corpo').innerHTML = h + '<div id="cm-msg"></div><button class="btn claro" style="margin-top:12px" onclick="cmpFechar()">Fechar</button>'; }
+  function cmpNomeCamp(id) { var c = (CMP.d.todasCampanhas || []).filter(function (x) { return x.id === id; })[0]; return c ? c.nome : (id ? '—' : 'Geral'); }
+  function cmpNomePar(id) { var p = CMP.d.parceiros.filter(function (x) { return x.id === id; })[0]; return p ? p.nome : '—'; }
+  function cmpData(s, hora) { if (!s) return ''; var d = new Date(s); if (isNaN(d)) return esc(s); return d.toLocaleDateString('pt-BR') + (hora ? ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''); }
+  function cmpSim(v) { return v ? '<span class="selo ok">Sim</span>' : '<span class="selo alerta">Não</span>'; }
+
+  function cmpDesenhar() {
+    var r = CMP.d, eu = r.eu || {};
+    if (!r.ligado) { $('sos-subbar').innerHTML = ''; $('ha-corpo').innerHTML = '<div class="msg alerta">O MAP OS ainda não está ligado ao banco do portal (é o mesmo do MAP Solidário).</div>'; return; }
+    var mods = [['painel', 'Visão geral'], ['campanhas', 'Campanhas'], ['calendario', 'Calendário'], ['inscricoes', 'Participantes e inscrições'], ['oportunidades', 'Oportunidades'],
+      ['parceiros', 'Parceiros'], ['resultados', 'Resultados'], ['comunidade', 'Comunidade e moderação'], ['comunicados', 'Comunicados'], ['arquivos', 'Arquivos e materiais'], ['faq', 'Perguntas frequentes']];
+    if (eu.admin) mods = mods.concat([['equipe', 'Usuários e permissões'], ['config', 'Configurações'], ['historico', 'Histórico de auditoria']]);
+    if (!r.inscricoes) mods = mods.filter(function (m) { return m[0] !== 'inscricoes'; });
+    if (!r.posts) mods = mods.filter(function (m) { return m[0] !== 'comunidade'; });
+    if (!mods.some(function (m) { return m[0] === CMP.mod; })) CMP.mod = 'painel';
+    $('sos-subbar').innerHTML = '<div class="hpj-sub">' + mods.map(function (m) { return '<button class="btn pq ' + (m[0] === CMP.mod ? '' : 'claro') + '" data-cmpm="' + m[0] + '">' + m[1] + '</button>'; }).join('') +
+      '<a class="btn pq claro" target="_blank" href="' + CMP_PORTAL + '">Abrir o portal público</a></div>';
+    document.querySelectorAll('[data-cmpm]').forEach(function (b) { b.onclick = function () { CMP.mod = b.getAttribute('data-cmpm'); cmpDesenhar(); }; });
+    $('ha-corpo').innerHTML = '<div id="cmp-c"></div>';
+    ({ painel: cmpPainel, campanhas: cmpCampanhas, calendario: cmpCalendario, inscricoes: cmpInscricoes, oportunidades: cmpOportunidades, parceiros: cmpParceiros, resultados: cmpResultados,
+      comunidade: cmpComunidade, comunicados: cmpComunicados, arquivos: cmpArquivos, faq: cmpFaq, equipe: cmpEquipe, config: cmpConfig, historico: cmpHistorico })[CMP.mod]();
+  }
+
+   
+  
+  function cmpCampo(c, v) {
+    var k = c[0], id = 'cf-' + k, rot = '<label for="' + id + '">' + c[1] + '</label>';
+    if (c[2] === 'a') return rot + '<textarea id="' + id + '" rows="' + (c[3] || 3) + '">' + esc(v || '') + '</textarea>';
+    if (c[2] === 'b') return '<label class="check" style="font-weight:normal"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '> ' + c[1] + '</label>';
+    if (c[2] === 's') return rot + '<select id="' + id + '">' + haOpc(c[3], v || '', c[4] ? '' : '—') + '</select>';
+    if (c[2] === 'camp') return rot + '<select id="' + id + '"><option value="">' + (c[3] || 'Geral (todas)') + '</option>' + CMP.d.campanhas.map(function (x) { return '<option value="' + x.id + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>';
+    if (c[2] === 'par') return rot + '<select id="' + id + '"><option value="">—</option>' + CMP.d.parceiros.filter(function (p) { return !c[3] || p.categoria === c[3]; }).map(function (x) { return '<option value="' + x.id + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>';
+    if (c[2] === 'cat') return rot + '<select id="' + id + '"><option value="">—</option>' + CMP.d.categorias.map(function (x) { return '<option value="' + x.id + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>';
+    if (c[2] === 'multicamp') return rot + '<div class="checks">' + CMP.d.todasCampanhas.map(function (x) { return '<label><input type="checkbox" class="cf-mc" value="' + x.id + '"' + ((v || []).indexOf(x.id) >= 0 ? ' checked' : '') + '> ' + esc(x.nome) + '</label>'; }).join('') + '</div>';
+    if (c[2] === 'img') return rot + '<div style="display:flex;gap:6px;align-items:center"><input type="text" id="' + id + '" value="' + esc(v || '') + '" placeholder="https://"><label class="btn pq claro" style="margin:0;white-space:nowrap">Enviar arquivo<input type="file" accept="image/*,application/pdf" style="display:none" data-cfup="' + id + '"></label></div>' + (v && /\.(png|jpe?g|webp|svg)(\?|$)/i.test(v) ? '<img src="' + esc(v) + '" style="max-height:70px;margin-top:6px;border-radius:8px">' : '');
+    if (c[2] === 'dt') { var s = ''; if (v) { var d = new Date(v); if (!isNaN(d)) s = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); } return rot + '<input type="datetime-local" id="' + id + '" value="' + s + '">'; }
+    if (c[2] === 'd') return rot + '<input type="date" id="' + id + '" value="' + esc(v || '') + '">';
+    if (c[2] === 'n') return rot + '<input type="number" id="' + id + '" value="' + (v == null ? '' : esc(v)) + '">';
+    if (c[2] === 'cor') return rot + '<input type="color" id="' + id + '" value="' + esc(v || '#671B61') + '" style="height:40px">';
+    return rot + '<input type="text" id="' + id + '" value="' + esc(v == null ? '' : v) + '">';
+  }
+  function cmpLer(campos) {
+    var o = {};
+    campos.forEach(function (c) {
+      var el = $('cf-' + c[0]);
+      if (c[2] === 'multicamp') { o[c[0]] = []; document.querySelectorAll('.cf-mc').forEach(function (x) { if (x.checked) o[c[0]].push(x.value); }); return; }
+      if (!el) return;
+      if (c[2] === 'b') o[c[0]] = el.checked;
+      else if (c[2] === 'n') o[c[0]] = el.value === '' ? null : Number(el.value);
+      else if (c[2] === 'dt') o[c[0]] = el.value ? new Date(el.value).toISOString() : null;
+      else o[c[0]] = el.value;
+    });
+    return o;
+  }
+  function cmpUploads() {
+    document.querySelectorAll('[data-cfup]').forEach(function (inp) { inp.onchange = function () {
+      var alvo = $(inp.getAttribute('data-cfup')); aviso($('cm-msg'), 'ok', 'Enviando o arquivo...');
+      haArq(inp).then(function (a) { if (!a) return; sosChamar('campUpload', [{ nome: a.nome, mime: a.tipo, base64: a.b64, pasta: 'equipe' }], function (r) {
+        if (!r.ok) return aviso($('cm-msg'), 'erro', r.erro); alvo.value = r.url; aviso($('cm-msg'), 'ok', 'Arquivo enviado. Clique em Salvar para gravar.'); }); }).catch(function (e) { aviso($('cm-msg'), 'erro', e.message); });
+    }; });
+  }
+  function cmpForm(titulo, tabela, campos, reg, depois, extraHtml) {
+    reg = reg || {};
+    var meio = Math.ceil(campos.length / 2);
+    cmpModal('<h2>' + esc(titulo) + '</h2><div class="duas"><div>' + campos.slice(0, meio).map(function (c) { return cmpCampo(c, reg[c[0]]); }).join('') + '</div><div>' +
+      campos.slice(meio).map(function (c) { return cmpCampo(c, reg[c[0]]); }).join('') + '</div></div>' + (extraHtml || '') + '<button class="btn" id="cf-ok" style="margin-top:10px">Salvar</button>');
+    cmpUploads();
+    $('cf-ok').onclick = function () {
+      var b = this, o = cmpLer(campos); if (reg.id) o.id = reg.id; b.disabled = true;
+      sosChamar('campSalvar', [tabela, o], function (x) { b.disabled = false; if (!x.ok) return aviso($('cm-msg'), 'erro', x.erro); if (depois) depois(x); else cmpRecarregar(); });
+    };
+  }
+
+   
+  function cmpPainel() {
+    var r = CMP.d, p = r.painel, n = function (v, t, m) { return v == null ? '' : '<div class="num"' + (m ? ' style="cursor:pointer" data-cmpir="' + m + '"' : '') + '><b>' + v + '</b><span>' + t + '</span></div>'; };
+    var futuras = r.atividades.filter(function (a) { return new Date(a.inicio) >= new Date() && a.status !== 'Cancelada'; }).sort(function (a, b) { return a.inicio < b.inicio ? -1 : 1; }).slice(0, 6);
+    var h = (r.chavePublica ? '' : (r.eu.gestao ? '<div class="card"><h2>Ligar o portal público</h2><p style="font-size:13px">Falta só um passo: colar a <b>chave pública</b> do Supabase do MAP Solidário (Settings › API Keys › Publishable key, começa com <b>sb_publishable_</b>). Ela é feita para ficar em páginas públicas. A chave secreta nunca vai aqui.</p>' +
+      '<input type="text" id="cm-pk" placeholder="sb_publishable_..." style="max-width:520px"> <button class="btn" id="cm-pk-ok">Ligar o portal</button><div id="cm-pk-msg"></div></div>' : '<div class="msg alerta">O portal público ainda está sendo ligado pela Gestão Geral.</div>')) +
+      '<div class="nums">' + n(p.campanhas, 'campanhas', 'campanhas') + n(p.ativas, 'ativas', 'campanhas') + n(p.previstas, 'previstas ou em preparação', 'campanhas') + n(p.encerradas, 'encerradas ou arquivadas', 'campanhas') +
+      n(p.participantes, 'participantes cadastrados', 'comunidade') + n(p.voluntarios, 'voluntários interessados', 'inscricoes') + n(p.pendentes, 'inscrições para triar', 'inscricoes') + n(p.parceiros, 'parceiros', 'parceiros') +
+      n(p.futuras, 'atividades futuras', 'calendario') + n(p.publicacoes, 'publicações na comunidade', 'comunidade') + n(p.denunciasAbertas, 'denúncias aguardando', 'comunidade') + '</div>' +
+      '<div class="duas"><div class="card"><h3>Próximas atividades</h3>' + haTab(['Quando', 'Atividade', 'Campanha'], futuras.map(function (a) { return '<tr><td>' + cmpData(a.inicio, true) + '</td><td>' + esc(a.nome) + '<br><small>' + esc(a.tipo) + ' · ' + esc(a.status) + '</small></td><td>' + esc(cmpNomeCamp(a.campanha_id)) + '</td></tr>'; }), 'Nada agendado.') + '</div>' +
+      '<div class="card"><h3>Seu acesso</h3><p style="font-size:13px">' + (r.eu.admin ? 'Administração do portal (Acolhe Army' + (r.eu.gestao ? ' e Gestão Geral' : '') + '): todas as campanhas e módulos.' : 'Perfis: <b>' + esc(r.eu.perfis.join(', ')) + '</b>. Campanhas: ' + esc(r.eu.campanhas.map(cmpNomeCamp).join(', ') || 'todas as do seu perfil') + '.') + '</p>' +
+      '<p style="font-size:13px">Portal público: <a target="_blank" href="' + CMP_PORTAL + '">' + CMP_PORTAL + '</a></p></div></div>';
+    $('cmp-c').innerHTML = h;
+    document.querySelectorAll('[data-cmpir]').forEach(function (b) { b.onclick = function () { CMP.mod = b.getAttribute('data-cmpir'); cmpDesenhar(); }; });
+    if ($('cm-pk-ok')) $('cm-pk-ok').onclick = function () { var v = $('cm-pk').value.trim(); if (!v) return; var b = this; b.disabled = true;
+      sosChamar('campChavePublica', [v], function (x) { b.disabled = false; $('cm-pk').value = ''; if (!x.ok) return aviso($('cm-pk-msg'), 'erro', x.erro); aviso($('cm-pk-msg'), 'ok', 'Portal ligado!'); setTimeout(function () { cmpRecarregar('painel'); }, 900); }); };
+  }
+
+   
+  var CMP_CAMP_CAMPOS = [['nome', 'Nome da campanha *', 't'], ['subtitulo', 'Frase curta', 't'], ['slug', 'Endereço (ex.: roxo-pela-vida)', 't'], ['categoria_id', 'Categoria', 'cat'], ['status', 'Status', 's', null],
+    ['projeto_resp_id', 'Projeto responsável', 'par'], ['equipe_resp', 'Equipe responsável', 't'], ['inicio', 'Início', 'd'], ['fim', 'Fim', 'd'], ['ordem', 'Ordem na lista', 'n'],
+    ['logo_url', 'Logotipo oficial', 'img'], ['capa_url', 'Imagem / identidade visual', 'img'], ['cor1', 'Cor principal', 'cor'], ['cor2', 'Cor de apoio', 'cor'],
+    ['publicada', 'Publicada no portal', 'b'], ['destaque', 'Em destaque na página inicial', 'b'],
+    ['resumo', 'Breve descrição (card)', 'a', 2], ['apresentacao', 'Apresentação', 'a', 4], ['objetivos', 'Objetivos (um por linha)', 'a', 4], ['justificativa', 'Justificativa e contexto', 'a', 4],
+    ['publico', 'Público beneficiado', 'a', 2], ['educativo', 'Informações educativas', 'a', 5], ['acoes_realizadas', 'Ações realizadas (uma por linha)', 'a', 3], ['acoes_futuras', 'Ações futuras (uma por linha)', 'a', 3], ['como_participar', 'Como participar desta campanha', 'a', 3]];
+  function cmpCampanhas() {
+    var r = CMP.d;
+    $('cmp-c').innerHTML = (r.eu.admin ? '<div class="botoes"><button class="btn" id="cm-nova">Nova campanha</button></div>' : '') +
+      haTab(['', 'Campanha', 'Categoria', 'Status', 'Projeto responsável', 'Publicada', ''], r.campanhas.map(function (c, i) {
+        var cat = r.categorias.filter(function (x) { return x.id === c.categoria_id; })[0];
+        return '<tr><td>' + (c.logo_url ? '<img src="' + esc(c.logo_url) + '" style="height:38px;max-width:70px;object-fit:contain">' : '') + '</td><td><b>' + esc(c.nome) + '</b><br><small>' + esc(c.resumo || '') + '</small></td><td>' + esc(cat ? cat.nome : '—') + '</td>' +
+          '<td><span class="selo ' + (c.status === 'Campanha ativa' ? 'ok' : (/encerrada|arquivada|pausa/i.test(c.status) ? 'ruim' : 'alerta')) + '">' + esc(c.status) + '</span></td><td>' + esc(c.projeto_resp_id ? cmpNomePar(c.projeto_resp_id) : (c.equipe_resp || '—')) + '</td>' +
+          '<td>' + cmpSim(c.publicada) + '</td><td><button class="btn pq" data-cme="' + i + '">Editar</button> <button class="btn pq claro" data-cmv="' + i + '">Parceiros e créditos</button> <a class="btn pq claro" target="_blank" href="' + CMP_PORTAL + '#campanha/' + esc(c.slug) + '">Ver</a></td></tr>'; }), 'Nenhuma campanha.');
+    var campos = CMP_CAMP_CAMPOS.map(function (c) { return c[0] === 'status' ? ['status', 'Status', 's', r.listas.status, true] : c; });
+    if ($('cm-nova')) $('cm-nova').onclick = function () { cmpForm('Nova campanha', 'camp_campanhas', campos, { status: 'Em planejamento', cor1: '#671B61', cor2: '#CF7793' }); };
+    document.querySelectorAll('[data-cme]').forEach(function (b) { b.onclick = function () { cmpForm('Editar campanha', 'camp_campanhas', campos, r.campanhas[+b.getAttribute('data-cme')]); }; });
+    document.querySelectorAll('[data-cmv]').forEach(function (b) { b.onclick = function () { cmpVinculos(r.campanhas[+b.getAttribute('data-cmv')]); }; });
+  }
+  function cmpVinculos(c) {
+    var r = CMP.d, l = r.vinculos.filter(function (v) { return v.campanha_id === c.id; }).sort(function (a, b) { return (a.ordem || 99) - (b.ordem || 99); });
+    cmpModal('<h2>Parceiros e créditos · ' + esc(c.nome) + '</h2><p style="font-size:13px">Indique corretamente quem realiza, coordena, participa e apoia. Um parceiro cadastrado uma vez pode estar em várias campanhas.</p>' +
+      haTab(['Parceiro', 'Papel', ''], l.map(function (v, i) { return '<tr><td>' + esc(cmpNomePar(v.parceiro_id)) + '</td><td>' + esc(v.papel) + '</td><td><button class="btn pq claro" data-cvx="' + i + '">Tirar</button></td></tr>'; }), 'Nenhum parceiro vinculado.') +
+      '<div class="duas" style="margin-top:10px"><div><label>Parceiro</label><select id="cv-p"><option value="">Escolha</option>' + r.parceiros.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nome) + ' (' + esc(p.categoria) + ')</option>'; }).join('') + '</select></div>' +
+      '<div><label>Papel</label><select id="cv-papel">' + haOpc(['Realização', 'Coordenação', 'Projeto envolvido', 'Parceria', 'Apoio'], 'Parceria') + '</select></div></div><button class="btn" id="cv-ok" style="margin-top:8px">Vincular</button>' +
+      '<p style="font-size:12px;margin-top:8px">O parceiro não está na lista? Cadastre em "Parceiros" e volte aqui.</p>');
+    document.querySelectorAll('[data-cvx]').forEach(function (b) { b.onclick = function () { var v = l[+b.getAttribute('data-cvx')]; sosChamar('campExcluir', ['camp_campanha_parceiros', { campanha_id: v.campanha_id, parceiro_id: v.parceiro_id, papel: v.papel }], function (x) { if (!x.ok) return aviso($('cm-msg'), 'erro', x.erro); cmpRecarregarVinc(c); }); }; });
+    $('cv-ok').onclick = function () { if (!$('cv-p').value) return; sosChamar('campSalvar', ['camp_campanha_parceiros', { campanha_id: c.id, parceiro_id: $('cv-p').value, papel: $('cv-papel').value, ordem: l.length + 1 }], function (x) { if (!x.ok) return aviso($('cm-msg'), 'erro', x.erro); cmpRecarregarVinc(c); }); };
+  }
+  function cmpRecarregarVinc(c) { sosChamar('campAbrir', [], function (r) { if (r.ok) { CMP.d = r; cmpVinculos(c); } }); }
+
+   
+  function cmpCalendario() {
+    var r = CMP.d, campos = [['nome', 'Nome da atividade *', 't'], ['campanha_id', 'Campanha', 'camp'], ['tipo', 'Tipo', 's', ['Lançamento', 'Período de mobilização', 'Evento', 'Live', 'Palestra', 'Oficina', 'Mutirão', 'Ação presencial', 'Ação online', 'Encerramento'], true],
+      ['status', 'Status', 's', ['Prevista', 'Confirmada', 'Reagendada', 'Cancelada', 'Realizada'], true], ['inicio', 'Início (data e hora) *', 'dt'], ['fim', 'Fim', 'dt'], ['modalidade', 'Modalidade', 's', ['Online', 'Presencial', 'Híbrida'], true],
+      ['local', 'Local (se presencial)', 't'], ['link', 'Link de inscrição ou participação', 't'], ['responsavel', 'Responsável', 't'], ['publicada', 'Mostrar no portal', 'b'], ['descricao', 'Descrição', 'a', 3]];
+    var l = r.atividades.slice().sort(function (a, b) { return a.inicio < b.inicio ? 1 : -1; });
+    $('cmp-c').innerHTML = '<div class="botoes"><button class="btn" id="ca-nova">Nova atividade</button></div>' + haTab(['Quando', 'Atividade', 'Campanha', 'Modalidade', 'Status', 'No portal', ''], l.map(function (a, i) {
+      return '<tr><td>' + cmpData(a.inicio, true) + '</td><td><b>' + esc(a.nome) + '</b><br><small>' + esc(a.tipo) + (a.responsavel ? ' · ' + esc(a.responsavel) : '') + '</small></td><td>' + esc(cmpNomeCamp(a.campanha_id)) + '</td><td>' + esc(a.modalidade || '') + (a.local ? '<br><small>' + esc(a.local) + '</small>' : '') + '</td>' +
+        '<td>' + esc(a.status) + '</td><td>' + cmpSim(a.publicada) + '</td><td><button class="btn pq" data-cae="' + i + '">Editar / reagendar</button>' + (a.status !== 'Cancelada' ? ' <button class="btn pq claro" data-cac="' + i + '">Cancelar</button>' : '') + '</td></tr>'; }), 'Nenhuma atividade.');
+    $('ca-nova').onclick = function () { cmpForm('Nova atividade', 'camp_atividades', campos, { status: 'Prevista', tipo: 'Evento', modalidade: 'Online', publicada: true }); };
+    document.querySelectorAll('[data-cae]').forEach(function (b) { b.onclick = function () { cmpForm('Editar atividade', 'camp_atividades', campos, l[+b.getAttribute('data-cae')]); }; });
+    document.querySelectorAll('[data-cac]').forEach(function (b) { b.onclick = function () { var a = l[+b.getAttribute('data-cac')]; if (!confirm('Cancelar "' + a.nome + '"? Ela continua no calendário, marcada como cancelada.')) return;
+      sosChamar('campSalvar', ['camp_atividades', { id: a.id, status: 'Cancelada' }], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+  }
+
+   
+  function cmpInscricoes() {
+    var r = CMP.d, f = CMP.f;
+    var tipos = ['Voluntariado', 'Divulgação e mobilização', 'Apoio a eventos', 'Colaboração com iniciativas', 'Proposta de ação', 'Parceria'];
+    var sits = ['Recebida', 'Em triagem', 'Encaminhada', 'Confirmada', 'Não seguiu', 'Encerrada'];
+    var h = '<div class="card"><div class="duas"><div><label>Tipo</label><select id="ci-t">' + haOpc(tipos, f.it || '', 'Todos') + '</select><label>Situação</label><select id="ci-s">' + haOpc(sits, f.is || '', 'Todas') + '</select></div>' +
+      '<div><label>Campanha</label><select id="ci-c"><option value="">Todas</option>' + r.todasCampanhas.map(function (x) { return '<option value="' + x.id + '"' + (f.ic === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>' +
+      '<label>Buscar (nome, cidade, estado)</label><input type="text" id="ci-q" value="' + esc(f.iq || '') + '"></div></div><button class="btn pq claro" id="ci-csv">Baixar planilha (CSV) do que está filtrado</button></div><div id="ci-l"></div>';
+    $('cmp-c').innerHTML = h;
+    var lista = function () {
+      f.it = $('ci-t').value; f.is = $('ci-s').value; f.ic = $('ci-c').value; f.iq = $('ci-q').value.toLowerCase();
+      var l = r.inscricoes.filter(function (x) { return (!f.it || x.tipo === f.it) && (!f.is || x.status === f.is) && (!f.ic || (x.campanhas || []).indexOf(f.ic) >= 0) && (!f.iq || [x.nome, x.cidade, x.uf, x.organizacao].join(' ').toLowerCase().indexOf(f.iq) >= 0); });
+      CMP.filtradas = l;
+      $('ci-l').innerHTML = '<p style="font-size:13px"><b>' + l.length + '</b> inscrição(ões).</p>' + haTab(['Recebida', 'Pessoa', 'Tipo', 'Campanhas', 'Situação', ''], l.slice(0, 300).map(function (x, i) {
+        return '<tr><td>' + cmpData(x.criado_em, true) + '</td><td><b>' + esc(x.nome) + '</b><br><small>' + esc([x.cidade, x.uf].filter(Boolean).join('/')) + (x.organizacao ? ' · ' + esc(x.organizacao) : '') + '</small></td><td>' + esc(x.tipo) + '</td>' +
+          '<td><small>' + esc((x.campanhas || []).map(cmpNomeCamp).join(', ') || '—') + '</small></td><td>' + esc(x.status) + (x.responsavel ? '<br><small>' + esc(x.responsavel) + '</small>' : '') + '</td><td><button class="btn pq" data-cix="' + i + '">Abrir</button></td></tr>'; }), 'Nenhuma inscrição.');
+      document.querySelectorAll('[data-cix]').forEach(function (b) { b.onclick = function () { cmpInscricao(l[+b.getAttribute('data-cix')]); }; });
+    };
+    ['ci-t', 'ci-s', 'ci-c'].forEach(function (id) { $(id).onchange = lista; }); $('ci-q').oninput = lista; lista();
+    $('ci-csv').onclick = function () {
+      var cab = ['Recebida', 'Nome', 'E-mail', 'Cidade', 'UF', 'Tipo', 'Campanhas', 'Organização', 'Mensagem', 'Situação', 'Responsável'];
+      var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+      var csv = [cab.join(';')].concat((CMP.filtradas || []).map(function (x) { return [cmpData(x.criado_em, true), x.nome, x.email, x.cidade, x.uf, x.tipo, (x.campanhas || []).map(cmpNomeCamp).join(', '), x.organizacao, x.mensagem, x.status, x.responsavel].map(q).join(';'); })).join('\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'inscricoes-campanhas.csv'; a.click();
+    };
+  }
+  function cmpInscricao(x) {
+    var li = function (t, v) { return v ? '<tr><th style="width:150px">' + t + '</th><td style="white-space:pre-wrap">' + esc(v) + '</td></tr>' : ''; };
+    var extra = '<div class="tab-wrap"><table>' + li('Recebida', cmpData(x.criado_em, true)) + li('Nome', x.nome) + li('E-mail', x.email) + li('Cidade/UF', [x.cidade, x.uf].filter(Boolean).join('/')) + li('Tipo', x.tipo) +
+      li('Campanhas', (x.campanhas || []).map(cmpNomeCamp).join(', ')) + li('Organização', x.organizacao) + li('Mensagem', x.mensagem) + li('Tem conta no portal', x.user_id ? 'Sim' : 'Não') + '</table></div>';
+    cmpForm('Inscrição · ' + x.nome, 'camp_inscricoes', [['status', 'Situação', 's', ['Recebida', 'Em triagem', 'Encaminhada', 'Confirmada', 'Não seguiu', 'Encerrada'], true], ['responsavel', 'Responsável', 't'], ['obs_interna', 'Observação interna (a pessoa não vê)', 'a', 3]], x, null, extra);
+  }
+
+   
+  function cmpOportunidades() {
+    var r = CMP.d, campos = [['titulo', 'Título *', 't'], ['campanha_id', 'Campanha', 'camp'], ['tipo', 'Tipo', 's', ['Voluntariado', 'Apoio a eventos', 'Divulgação', 'Colaboração', 'Outra'], true], ['status', 'Situação', 's', ['Aberta', 'Encerrada'], true],
+      ['vagas', 'Vagas', 'n'], ['prazo', 'Inscrições até', 'd'], ['modalidade', 'Modalidade', 's', ['Online', 'Presencial', 'Híbrida']], ['local', 'Local', 't'], ['publicada', 'Mostrar no portal', 'b'], ['descricao', 'Descrição', 'a', 4]];
+    var n = function (id) { return (r.inscricoes || []).filter(function (x) { return x.oportunidade_id === id; }).length; };
+    $('cmp-c').innerHTML = '<div class="botoes"><button class="btn" id="co-nova">Nova oportunidade</button></div>' + haTab(['Oportunidade', 'Campanha', 'Vagas', 'Inscritos', 'Situação', ''], r.oportunidades.map(function (o, i) {
+      return '<tr><td><b>' + esc(o.titulo) + '</b><br><small>' + esc(o.tipo) + (o.prazo ? ' · até ' + cmpData(o.prazo) : '') + '</small></td><td>' + esc(cmpNomeCamp(o.campanha_id)) + '</td><td>' + esc(o.vagas || '—') + '</td><td>' + (r.inscricoes ? n(o.id) : '—') + '</td><td>' + esc(o.status) + (o.publicada ? '' : ' (oculta)') + '</td>' +
+        '<td><button class="btn pq" data-coe="' + i + '">Editar</button></td></tr>'; }), 'Nenhuma oportunidade.');
+    $('co-nova').onclick = function () { cmpForm('Nova oportunidade', 'camp_oportunidades', campos, { status: 'Aberta', tipo: 'Voluntariado', publicada: true }); };
+    document.querySelectorAll('[data-coe]').forEach(function (b) { b.onclick = function () { cmpForm('Editar oportunidade', 'camp_oportunidades', campos, r.oportunidades[+b.getAttribute('data-coe')]); }; });
+  }
+
+   
+  function cmpParceiros() {
+    var r = CMP.d, campos = [['nome', 'Nome *', 't'], ['categoria', 'Categoria', 's', ['Projetos MAP', 'Instituições', 'Fanbases', 'Profissionais voluntários', 'Empresas apoiadoras', 'Organizações colaboradoras'], true],
+      ['tipo_participacao', 'Tipo de participação', 't'], ['link', 'Link institucional (autorizado)', 't'], ['logo_url', 'Logotipo oficial', 'img'], ['ordem', 'Ordem', 'n'], ['publicado', 'Mostrar no portal', 'b'], ['descricao', 'Descrição', 'a', 3]];
+    var camps = function (id) { return r.vinculos.filter(function (v) { return v.parceiro_id === id; }).map(function (v) { return cmpNomeCamp(v.campanha_id) + ' (' + v.papel + ')'; }).join(', '); };
+    $('cmp-c').innerHTML = '<div class="botoes"><button class="btn" id="cp-novo">Novo parceiro</button></div>' + haTab(['', 'Parceiro', 'Categoria', 'Campanhas', 'No portal', ''], r.parceiros.map(function (p, i) {
+      return '<tr><td>' + (p.logo_url ? '<img src="' + esc(p.logo_url) + '" style="height:34px;max-width:70px;object-fit:contain">' : '') + '</td><td><b>' + esc(p.nome) + '</b><br><small>' + esc(p.tipo_participacao || '') + '</small></td><td>' + esc(p.categoria) + '</td><td><small>' + esc(camps(p.id) || '—') + '</small></td>' +
+        '<td>' + cmpSim(p.publicado) + '</td><td><button class="btn pq" data-cpe="' + i + '">Editar</button></td></tr>'; }), 'Nenhum parceiro.');
+    $('cp-novo').onclick = function () { cmpForm('Novo parceiro', 'camp_parceiros', campos, { categoria: 'Instituições', publicado: true }); };
+    document.querySelectorAll('[data-cpe]').forEach(function (b) { b.onclick = function () { cmpForm('Editar parceiro', 'camp_parceiros', campos, r.parceiros[+b.getAttribute('data-cpe')]); }; });
+  }
+
+   
+  var CMP_IND = [['pessoas', 'Pessoas alcançadas'], ['voluntarios', 'Voluntários envolvidos'], ['eventos', 'Eventos realizados'], ['materiais', 'Materiais educativos publicados'], ['instituicoes', 'Instituições parceiras'], ['estados', 'Estados alcançados'], ['acoes', 'Ações concluídas'], ['outro', 'Outro indicador']];
+  function cmpResultados() {
+    var r = CMP.d, campos = [['acao', 'Ação realizada *', 't'], ['campanha_id', 'Campanha *', 'camp', 'Escolha'], ['periodo', 'Período (ex.: março de 2027)', 't'], ['publicada', 'Publicar no portal', 'b'], ['descricao', 'Descrição', 'a', 4]];
+    $('cmp-c').innerHTML = '<p style="font-size:13px">Só entram números confirmados pela equipe. O portal soma os indicadores dos resultados publicados.</p><div class="botoes"><button class="btn" id="cr-novo">Novo resultado</button></div>' +
+      haTab(['Ação', 'Campanha', 'Período', 'Indicadores', 'Publicado', ''], r.resultados.map(function (x, i) {
+        var inds = r.indicadores.filter(function (k) { return k.resultado_id === x.id; });
+        return '<tr><td><b>' + esc(x.acao) + '</b></td><td>' + esc(cmpNomeCamp(x.campanha_id)) + '</td><td>' + esc(x.periodo || '') + '</td><td><small>' + esc(inds.map(function (k) { return k.nome + ': ' + Number(k.valor).toLocaleString('pt-BR') + (k.unidade ? ' ' + k.unidade : ''); }).join(' · ') || '—') + '</small></td>' +
+          '<td>' + cmpSim(x.publicada) + '</td><td><button class="btn pq" data-cre="' + i + '">Editar</button> <button class="btn pq claro" data-cri="' + i + '">Indicadores</button></td></tr>'; }), 'Nenhum resultado registrado.');
+    $('cr-novo').onclick = function () { cmpForm('Novo resultado', 'camp_resultados', campos, { publicada: false }); };
+    document.querySelectorAll('[data-cre]').forEach(function (b) { b.onclick = function () { cmpForm('Editar resultado', 'camp_resultados', campos, r.resultados[+b.getAttribute('data-cre')]); }; });
+    document.querySelectorAll('[data-cri]').forEach(function (b) { b.onclick = function () { cmpIndicadores(r.resultados[+b.getAttribute('data-cri')]); }; });
+  }
+  function cmpIndicadores(x) {
+    var r = CMP.d, l = r.indicadores.filter(function (k) { return k.resultado_id === x.id; });
+    cmpModal('<h2>Indicadores · ' + esc(x.acao) + '</h2>' + haTab(['Indicador', 'Valor', ''], l.map(function (k, i) { return '<tr><td>' + esc(k.nome) + '</td><td>' + Number(k.valor).toLocaleString('pt-BR') + ' ' + esc(k.unidade || '') + '</td><td><button class="btn pq claro" data-cix2="' + i + '">Tirar</button></td></tr>'; }), 'Nenhum indicador.') +
+      '<div class="duas" style="margin-top:10px"><div><label>Tipo</label><select id="ki-c">' + CMP_IND.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select><label>Nome que aparece</label><input type="text" id="ki-n"></div>' +
+      '<div><label>Valor confirmado</label><input type="number" id="ki-v" min="0"><label>Unidade (opcional)</label><input type="text" id="ki-u"></div></div><button class="btn" id="ki-ok" style="margin-top:8px">Adicionar</button>');
+    $('ki-c').onchange = function () { $('ki-n').value = this.options[this.selectedIndex].text; }; $('ki-c').onchange();
+    document.querySelectorAll('[data-cix2]').forEach(function (b) { b.onclick = function () { sosChamar('campExcluir', ['camp_indicadores', { id: l[+b.getAttribute('data-cix2')].id }], function (z) { if (!z.ok) return aviso($('cm-msg'), 'erro', z.erro); sosChamar('campAbrir', [], function (rr) { CMP.d = rr; cmpIndicadores(x); }); }); }; });
+    $('ki-ok').onclick = function () { if ($('ki-v').value === '') return aviso($('cm-msg'), 'erro', 'Informe o valor.');
+      sosChamar('campSalvar', ['camp_indicadores', { resultado_id: x.id, campanha_id: x.campanha_id, chave: $('ki-c').value, nome: $('ki-n').value, valor: Number($('ki-v').value), unidade: $('ki-u').value }], function (z) {
+        if (!z.ok) return aviso($('cm-msg'), 'erro', z.erro); sosChamar('campAbrir', [], function (rr) { CMP.d = rr; cmpIndicadores(x); }); }); };
+  }
+
+   
+  function cmpEspNome(id) { var e = CMP.d.espacos.filter(function (x) { return x.id === id; })[0]; return e ? e.nome : '—'; }
+  function cmpComunidade() {
+    var r = CMP.d, den = (r.denuncias || []).filter(function (d) { return d.status === 'aberta'; });
+    var achar = function (d) { var p = d.comentario_id ? r.comentarios.filter(function (c) { return c.id === d.comentario_id; })[0] : r.posts.filter(function (p) { return p.id === d.post_id; })[0]; return p ? p.texto : '(conteúdo não encontrado)'; };
+    var h = '<h3>Denúncias aguardando análise (' + den.length + ')</h3>' + haTab(['Quando', 'Conteúdo denunciado', 'Motivo', ''], den.map(function (d, i) {
+      return '<tr><td>' + cmpData(d.criado_em, true) + '</td><td><small>' + esc(String(achar(d)).slice(0, 220)) + '</small></td><td>' + esc(d.motivo) + '</td><td><button class="btn pq" data-cdp="' + i + '">Procedente (ocultar)</button> <button class="btn pq claro" data-cdi="' + i + '">Improcedente</button></td></tr>'; }), 'Nenhuma denúncia aberta.');
+    h += '<div class="botoes" style="margin-top:14px"><button class="btn" id="cc-of">Publicar comunicado oficial</button></div><h3>Publicações recentes</h3>' + haTab(['Quando', 'Espaço', 'Autor', 'Publicação', 'Situação', ''], r.posts.slice(0, 150).map(function (p, i) {
+      return '<tr><td>' + cmpData(p.criado_em, true) + '</td><td>' + esc(cmpEspNome(p.espaco_id)) + '</td><td>' + esc(p.autor_nome || '') + (p.oficial ? ' <span class="selo ok">oficial</span>' : '') + '</td>' +
+        '<td>' + (p.titulo ? '<b>' + esc(p.titulo) + '</b><br>' : '') + '<small>' + esc(String(p.texto).slice(0, 200)) + '</small><br><small>' + p.n_coment + ' comentário(s) · ' + p.n_apoios + ' apoio(s)' + (p.fixado ? ' · fixada' : '') + (p.encerrado ? ' · encerrada' : '') + '</small></td>' +
+        '<td>' + esc(p.status) + '</td><td>' + (p.status === 'publicado' ? '<button class="btn pq claro" data-cmo="post|' + p.id + '|ocultar">Ocultar</button> ' : '<button class="btn pq claro" data-cmo="post|' + p.id + '|restaurar">Restaurar</button> ') +
+        '<button class="btn pq claro" data-cmo="post|' + p.id + '|' + (p.fixado ? 'desafixar' : 'fixar') + '">' + (p.fixado ? 'Desafixar' : 'Fixar') + '</button> <button class="btn pq claro" data-cmo="post|' + p.id + '|' + (p.encerrado ? 'reabrir' : 'encerrar') + '">' + (p.encerrado ? 'Reabrir' : 'Encerrar conversa') + '</button> ' +
+        '<button class="btn pq claro" data-cmr="' + p.id + '">Responder</button></td></tr>'; }), 'Nenhuma publicação ainda.');
+    h += '<h3>Comentários recentes</h3>' + haTab(['Quando', 'Autor', 'Comentário', 'Situação', ''], r.comentarios.slice(0, 150).map(function (c) {
+      return '<tr><td>' + cmpData(c.criado_em, true) + '</td><td>' + esc(c.autor_nome || '') + '</td><td><small>' + esc(String(c.texto).slice(0, 200)) + '</small></td><td>' + esc(c.status) + '</td><td>' +
+        (c.status === 'publicado' ? '<button class="btn pq claro" data-cmo="comentario|' + c.id + '|ocultar">Ocultar</button>' : '<button class="btn pq claro" data-cmo="comentario|' + c.id + '|restaurar">Restaurar</button>') + '</td></tr>'; }), 'Nenhum comentário.');
+    h += '<h3>Participantes</h3>' + haTab(['Desde', 'Nome público', 'Cidade/UF', 'Interesses', 'Situação', ''], (r.participantes || []).slice(0, 300).map(function (u) {
+      return '<tr><td>' + cmpData(u.criado_em) + '</td><td>' + esc(u.nome_publico) + '</td><td>' + esc([u.cidade, u.uf].filter(Boolean).join('/')) + '</td><td><small>' + esc((u.interesses || []).join(', ')) + '</small></td><td>' + esc(u.status) + '</td>' +
+        '<td><select data-cpu="' + u.user_id + '">' + haOpc(['ativo', 'suspenso', 'bloqueado'], u.status) + '</select></td></tr>'; }), 'Ninguém cadastrado ainda.');
+    $('cmp-c').innerHTML = h;
+    document.querySelectorAll('[data-cdp],[data-cdi]').forEach(function (b) { b.onclick = function () { var proc = b.hasAttribute('data-cdp'), d = den[+(b.getAttribute('data-cdp') || b.getAttribute('data-cdi'))];
+      var t = prompt(proc ? 'Motivo da decisão (a pessoa que publicou é avisada que o conteúdo foi ocultado):' : 'Motivo (opcional):', ''); if (t === null) return;
+      sosChamar('campDenuncia', [d.id, proc ? 'procedente' : 'improcedente', t], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+    document.querySelectorAll('[data-cmo]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-cmo').split('|'), mot = '';
+      if (p[2] === 'ocultar') { mot = prompt('Motivo (vai para a pessoa e para o histórico):', 'Conteúdo fora das regras de convivência'); if (mot === null) return; }
+      sosChamar('campModerar', [p[0], p[1], p[2], mot], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+    document.querySelectorAll('[data-cpu]').forEach(function (s) { s.onchange = function () { if (!confirm('Mudar a situação deste participante para "' + s.value + '"?')) return; sosChamar('campParticipante', [s.getAttribute('data-cpu'), s.value], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+    document.querySelectorAll('[data-cmr]').forEach(function (b) { b.onclick = function () { var t = prompt('Resposta oficial da equipe:'); if (!t) return; sosChamar('campOficial', [{ post_id: b.getAttribute('data-cmr'), espaco_id: (r.posts.filter(function (p) { return p.id === b.getAttribute('data-cmr'); })[0] || {}).espaco_id, texto: t }], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+    $('cc-of').onclick = cmpOficialForm;
+  }
+  function cmpOficialForm() {
+    var r = CMP.d;
+    cmpModal('<h2>Comunicado oficial na comunidade</h2><label>Espaço</label><select id="of-e">' + r.espacos.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + '</option>'; }).join('') + '</select>' +
+      '<label>Título</label><input type="text" id="of-t"><label>Texto</label><textarea id="of-x" rows="5"></textarea><label class="check" style="font-weight:normal"><input type="checkbox" id="of-f" checked> Fixar no topo</label><button class="btn" id="of-ok">Publicar</button>');
+    $('of-ok').onclick = function () { sosChamar('campOficial', [{ espaco_id: $('of-e').value, titulo: $('of-t').value, texto: $('of-x').value, fixado: $('of-f').checked }], function (x) { if (!x.ok) return aviso($('cm-msg'), 'erro', x.erro); cmpRecarregar('comunidade'); }); };
+  }
+
+   
+  function cmpComunicados() {
+    var r = CMP.d, campos = [['titulo', 'Título *', 't'], ['campanha_id', 'Campanha', 'camp'], ['link', 'Link (opcional)', 't'], ['imagem_url', 'Imagem', 'img'], ['fixada', 'Fixar no topo', 'b'], ['publicada', 'Publicada', 'b'], ['texto', 'Texto', 'a', 6]];
+    $('cmp-c').innerHTML = '<div class="botoes"><button class="btn" id="cn-novo">Nova notícia ou atualização</button> <button class="btn claro" id="cn-of">Comunicado na comunidade</button></div>' +
+      haTab(['Quando', 'Título', 'Campanha', 'Publicada', ''], r.noticias.map(function (n, i) { return '<tr><td>' + cmpData(n.criado_em) + '</td><td><b>' + esc(n.titulo) + '</b>' + (n.fixada ? ' <span class="selo ok">fixada</span>' : '') + '</td><td>' + esc(cmpNomeCamp(n.campanha_id)) + '</td><td>' + cmpSim(n.publicada) + '</td><td><button class="btn pq" data-cne="' + i + '">Editar</button></td></tr>'; }), 'Nenhuma notícia.');
+    $('cn-novo').onclick = function () { cmpForm('Nova notícia ou atualização', 'camp_noticias', campos, { publicada: true }); };
+    $('cn-of').onclick = cmpOficialForm;
+    document.querySelectorAll('[data-cne]').forEach(function (b) { b.onclick = function () { cmpForm('Editar notícia', 'camp_noticias', campos, r.noticias[+b.getAttribute('data-cne')]); }; });
+  }
+
+   
+  function cmpArquivos() {
+    var r = CMP.d, campos = [['titulo', 'Título *', 't'], ['campanha_id', 'Campanha', 'camp'], ['tipo', 'Tipo', 's', ['Logotipo', 'Arte para divulgação', 'Texto pronto', 'Material educativo', 'Foto', 'Documento público', 'Outro'], true], ['url', 'Arquivo', 'img'], ['ordem', 'Ordem', 'n'], ['publicado', 'Mostrar no portal', 'b'], ['texto', 'Texto (para textos prontos)', 'a', 4]];
+    $('cmp-c').innerHTML = '<p style="font-size:13px">Guarde aqui os arquivos oficiais das campanhas (logotipos originais, artes, fotos autorizadas, documentos públicos) e os textos prontos para divulgar.</p><div class="botoes"><button class="btn" id="cq-novo">Novo arquivo ou material</button></div>' +
+      haTab(['', 'Título', 'Tipo', 'Campanha', 'No portal', ''], r.arquivos.map(function (a, i) { return '<tr><td>' + (a.url && /\.(png|jpe?g|webp|svg)/i.test(a.url) ? '<img src="' + esc(a.url) + '" style="height:36px;max-width:70px;object-fit:contain">' : '') + '</td><td><b>' + esc(a.titulo) + '</b>' + (a.url ? '<br><a target="_blank" href="' + esc(a.url) + '">abrir</a>' : '') + '</td><td>' + esc(a.tipo) + '</td><td>' + esc(cmpNomeCamp(a.campanha_id)) + '</td><td>' + cmpSim(a.publicado) + '</td>' +
+        '<td><button class="btn pq" data-cqe="' + i + '">Editar</button> <button class="btn pq claro" data-cqx="' + i + '">Apagar</button></td></tr>'; }), 'Nenhum arquivo.');
+    $('cq-novo').onclick = function () { cmpForm('Novo arquivo ou material', 'camp_arquivos', campos, { tipo: 'Arte para divulgação', publicado: true }); };
+    document.querySelectorAll('[data-cqe]').forEach(function (b) { b.onclick = function () { cmpForm('Editar arquivo', 'camp_arquivos', campos, r.arquivos[+b.getAttribute('data-cqe')]); }; });
+    document.querySelectorAll('[data-cqx]').forEach(function (b) { b.onclick = function () { if (!confirm('Apagar este item? Fica registrado no histórico.')) return; sosChamar('campExcluir', ['camp_arquivos', { id: r.arquivos[+b.getAttribute('data-cqx')].id }], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+  }
+
+   
+  function cmpFaq() {
+    var r = CMP.d, campos = [['pergunta', 'Pergunta *', 't'], ['categoria', 'Categoria', 't'], ['ordem', 'Ordem', 'n'], ['publicada', 'Publicada', 'b'], ['resposta', 'Resposta *', 'a', 5]];
+    $('cmp-c').innerHTML = '<div class="botoes"><button class="btn" id="cf-nova">Nova pergunta</button></div>' + haTab(['Categoria', 'Pergunta', 'Publicada', ''], r.faq.map(function (f, i) { return '<tr><td>' + esc(f.categoria) + '</td><td><b>' + esc(f.pergunta) + '</b><br><small>' + esc(String(f.resposta).slice(0, 160)) + '</small></td><td>' + cmpSim(f.publicada) + '</td><td><button class="btn pq" data-cfe="' + i + '">Editar</button></td></tr>'; }), 'Nenhuma pergunta.');
+    $('cf-nova').onclick = function () { cmpForm('Nova pergunta', 'camp_faq', campos, { categoria: 'Geral', publicada: true }); };
+    document.querySelectorAll('[data-cfe]').forEach(function (b) { b.onclick = function () { cmpForm('Editar pergunta', 'camp_faq', campos, r.faq[+b.getAttribute('data-cfe')]); }; });
+  }
+
+   
+  function cmpEquipe() {
+    var r = CMP.d;
+    $('cmp-c').innerHTML = '<p style="font-size:13px">A Gestão Geral e a equipe do Acolhe Army (no SOS Armys) já administram tudo. Aqui você dá acesso a outras pessoas, por perfil e por campanha. Elas entram pelo MAP OS com o próprio e-mail.</p>' +
+      haTab(['E-mail', 'Nome', 'Perfil', 'Campanhas', 'Ativo', ''], (r.equipe || []).map(function (e, i) { return '<tr><td>' + esc(e.email) + '</td><td>' + esc(e.nome || '') + '</td><td>' + esc(e.perfil) + '</td><td><small>' + esc((e.campanhas || []).map(cmpNomeCamp).join(', ') || 'todas do perfil') + '</small></td><td>' + cmpSim(e.ativo) + '</td>' +
+        '<td><button class="btn pq" data-cue="' + i + '">Editar</button> <button class="btn pq claro" data-cux="' + i + '">Tirar</button></td></tr>'; }), 'Ninguém além da equipe do Acolhe Army.') +
+      '<div class="botoes" style="margin-top:10px"><button class="btn" id="cu-novo">Dar acesso</button></div>';
+    var campos = [['email', 'E-mail *', 't'], ['nome', 'Nome', 't'], ['perfil', 'Perfil', 's', r.listas.perfis, true], ['ativo', 'Ativo', 'b'], ['campanhas', 'Campanhas (a Coordenação de Campanha só vê as marcadas)', 'multicamp']];
+    $('cu-novo').onclick = function () { cmpForm('Dar acesso ao Portal de Campanhas', 'camp_equipe', campos, { ativo: true, perfil: 'Coordenação de Campanha' }); };
+    document.querySelectorAll('[data-cue]').forEach(function (b) { b.onclick = function () { var e = r.equipe[+b.getAttribute('data-cue')]; cmpForm('Editar acesso', 'camp_equipe', campos, e); }; });
+    document.querySelectorAll('[data-cux]').forEach(function (b) { b.onclick = function () { var e = r.equipe[+b.getAttribute('data-cux')]; if (!confirm('Tirar o acesso de ' + e.email + ' (' + e.perfil + ')?')) return; sosChamar('campExcluir', ['camp_equipe', { email: e.email, perfil: e.perfil }], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+  }
+
+   
+  function cmpConfig() {
+    var r = CMP.d, catC = [['nome', 'Nome *', 't'], ['ordem', 'Ordem', 'n'], ['ativa', 'Ativa', 'b']];
+    var espC = [['nome', 'Nome *', 't'], ['tipo', 'Tipo', 's', ['geral', 'campanha', 'perguntas', 'sugestoes', 'oportunidades'], true], ['campanha_id', 'Campanha', 'camp'], ['ordem', 'Ordem', 'n'], ['aberto', 'Aberto para publicações', 'b'], ['somente_equipe', 'Só a equipe publica', 'b'], ['descricao', 'Descrição', 'a', 2]];
+    $('cmp-c').innerHTML = '<div class="duas"><div class="card"><h3>Categorias de campanha</h3>' + haTab(['Categoria', 'Ativa', ''], r.categorias.map(function (c, i) { return '<tr><td>' + esc(c.nome) + '</td><td>' + cmpSim(c.ativa) + '</td><td><button class="btn pq" data-cge="' + i + '">Editar</button></td></tr>'; }), '—') + '<button class="btn pq" id="cg-nova">Nova categoria</button></div>' +
+      '<div class="card"><h3>Espaços da comunidade</h3>' + haTab(['Espaço', 'Tipo', 'Aberto', ''], r.espacos.map(function (e, i) { return '<tr><td>' + esc(e.nome) + '<br><small>' + esc(cmpNomeCamp(e.campanha_id)) + '</small></td><td>' + esc(e.tipo) + '</td><td>' + cmpSim(e.aberto) + '</td><td><button class="btn pq" data-cse="' + i + '">Editar</button></td></tr>'; }), '—') + '<button class="btn pq" id="cs-novo">Novo espaço</button></div></div>' +
+      '<div class="card"><h3>Leitura da comunidade</h3><p style="font-size:13px">Hoje: <b>' + esc(((r.config || []).filter(function (x) { return x.chave === 'leitura_comunidade'; })[0] || {}).valor || 'publica') + '</b> (pública = qualquer pessoa lê; restrita = só quem entrou). Para publicar e comentar, sempre é preciso entrar.</p></div>';
+    $('cg-nova').onclick = function () { cmpForm('Nova categoria', 'camp_categorias', catC, { ativa: true }); };
+    document.querySelectorAll('[data-cge]').forEach(function (b) { b.onclick = function () { cmpForm('Editar categoria', 'camp_categorias', catC, r.categorias[+b.getAttribute('data-cge')]); }; });
+    $('cs-novo').onclick = function () { cmpForm('Novo espaço', 'camp_espacos', espC, { tipo: 'campanha', aberto: true }); };
+    document.querySelectorAll('[data-cse]').forEach(function (b) { b.onclick = function () { cmpForm('Editar espaço', 'camp_espacos', espC, r.espacos[+b.getAttribute('data-cse')]); }; });
+  }
+
+   
+  function cmpHistorico() {
+    $('cmp-c').innerHTML = '<p style="font-size:13px">Tudo o que a equipe cadastra, edita, publica, modera ou apaga fica registrado aqui, com quem e quando.</p>' +
+      haTab(['Quando', 'Quem', 'Ação', 'Onde', 'Detalhe'], (CMP.d.auditoria || []).map(function (a) { return '<tr><td>' + cmpData(a.quando, true) + '</td><td>' + esc(a.quem || '') + '</td><td>' + esc(a.acao) + '</td><td><small>' + esc((a.tabela || '') + (a.registro ? ' · ' + a.registro : '')) + '</small></td><td><small>' + esc(String(a.detalhe || '').slice(0, 200)) + '</small></td></tr>'; }), 'Nada ainda.');
+  }
+
 </script>
 <script>
    
