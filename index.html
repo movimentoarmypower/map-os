@@ -3824,7 +3824,7 @@
       (semConvite ? ' <button class="btn" id="vl-todos">Enviar convite às validadas sem convite (' + semConvite + ')</button>' : '') + '</div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input type="text" id="vl-busca" placeholder="Buscar por nome, e-mail, matrícula ou frente..." value="' + esc(VL.busca) + '" style="max-width:420px">' +
       '<select id="vl-vinf" style="max-width:240px"><option value="">Todos os vínculos</option>' + (d.vinculos || []).map(function (v) { return '<option' + (VL.vinc === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>' +
-      '<p style="font-size:12px;margin:6px 0 0">A <b>frente / setor</b> vem do contrato no Cadastro Único. Se estiver errada, escreva a certa no campo da pessoa (mais de uma: separe com ponto e vírgula) e salve: a correção vale mais que o contrato, muda a equipe em que a pessoa aparece e não é desfeita pela atualização automática. Deixe vazio para voltar ao contrato. Em <b>Vínculo</b>, separe a equipe voluntária dos professores e profissionais parceiros.</p>' +
+      '<p style="font-size:12px;margin:6px 0 0">A <b>frente / setor</b> vem do contrato no Cadastro Único. Se estiver errada, escreva a certa no campo da pessoa (mais de uma: separe com ponto e vírgula) e salve: a correção vale mais que o contrato, muda a equipe em que a pessoa aparece e não é desfeita pela atualização automática. Deixe vazio para voltar ao contrato. Em <b>Vínculo</b>, separe a equipe voluntária dos professores e profissionais parceiros. Em <b>Avisos do relatório por e-mail</b>, escolha quem recebe os e-mails automáticos (prazo, 24h e falta); quem estiver com Não pode receber o lembrete pelo botão, quando a coordenação quiser. Isso ajuda a não passar do limite de 100 e-mails por dia.</p>' +
       '<p style="font-size:12px;color:var(--texto-suave);margin-bottom:0">E-mails que ainda podem sair hoje pela conta do MAP: ' + d.cota + '.</p></div>';
     var l = d.lista.filter(function (p) {
       return (VL.filtro === 'Todas' || p.situacao === VL.filtro) && (!VL.vinc || p.vinculo === VL.vinc) && (!b || vlN([p.nome, p.mat, p.principal, p.outros, p.frentes, p.frentesSis, p.vinculo].join(' ')).indexOf(b) >= 0);
@@ -3838,7 +3838,9 @@
           '<label>Outros (separe por vírgula)</label><input type="text" class="vl-out" value="' + esc(p.outros) + '"></td>' +
           '<td style="min-width:220px"><label>Frente / setor certo</label><input type="text" class="vl-fr" list="vl-frentes" value="' + esc(p.frentesFix || p.frentesSis || '') + '">' +
           '<small style="display:block">' + (p.frentesFix ? '<b>Corrigida.</b> Pelo contrato: ' + esc(p.frentesSis || '-') : 'Pelo contrato') + '</small>' +
-          '<label>Vínculo</label><select class="vl-vin">' + (d.vinculos || []).map(function (v) { return '<option' + (v === p.vinculo ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></td>' +
+          '<label>Vínculo</label><select class="vl-vin">' + (d.vinculos || []).map(function (v) { return '<option' + (v === p.vinculo ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select>' +
+          '<label>Avisos do relatório por e-mail</label><select class="vl-avi">' + ['Sim', 'Não'].map(function (v) { return '<option' + (v === p.avisos ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>' +
+          '<button class="btn pq claro" data-vla="' + esc(p.chave) + '" style="margin-top:6px">Enviar lembrete do relatório</button></td>' +
           '<td><select class="vl-sit">' + d.situacoes.map(function (s) { return '<option' + (s === p.situacao ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
           (p.validadaPor ? '<br><small>' + esc(p.validadaPor) + ' · ' + esc(p.validadaEm) + '</small>' : '') +
           '<label>Observação</label><input type="text" class="vl-obs" value="' + esc(p.obs) + '"></td>' +
@@ -3853,12 +3855,20 @@
     var bu = $('vl-busca'); bu.oninput = function () { VL.busca = bu.value; clearTimeout(VL.t); VL.t = setTimeout(function () { vldDesenhar(); var x = $('vl-busca'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 400); };
     document.querySelectorAll('[data-vls]').forEach(function (x) { x.onclick = function () {
       var tr = x.closest('tr'); x.disabled = true;
-      chamar('vldSalvar', [S.email, S.token, x.getAttribute('data-vls'), { principal: tr.querySelector('.vl-pri').value, outros: tr.querySelector('.vl-out').value, situacao: tr.querySelector('.vl-sit').value, obs: tr.querySelector('.vl-obs').value, frentes: tr.querySelector('.vl-fr').value, vinculo: tr.querySelector('.vl-vin').value }], function (r) {
+      chamar('vldSalvar', [S.email, S.token, x.getAttribute('data-vls'), { principal: tr.querySelector('.vl-pri').value, outros: tr.querySelector('.vl-out').value, situacao: tr.querySelector('.vl-sit').value, obs: tr.querySelector('.vl-obs').value, frentes: tr.querySelector('.vl-fr').value, vinculo: tr.querySelector('.vl-vin').value, avisos: tr.querySelector('.vl-avi').value }], function (r) {
         if (!r.ok) { x.disabled = false; return aviso($('vl-msg'), 'erro', r.erro); }
         chamar('vldDados', [S.email, S.token], function (r2) { if (r2.ok) { VL.d = r2; vldDesenhar(['ok', r.aviso || 'Salvo.']); } });
       });
     }; });
     document.querySelectorAll('[data-vlc]').forEach(function (x) { x.onclick = function () { vldEnviar([x.getAttribute('data-vlc')], x); }; });
+    document.querySelectorAll('[data-vla]').forEach(function (x) { x.onclick = function () {
+      x.disabled = true; x.textContent = 'Enviando...';
+      chamar('vldLembrete', [S.email, S.token, x.getAttribute('data-vla')], function (r) {
+        x.disabled = false; x.textContent = 'Enviar lembrete do relatório';
+        if (!r || !r.ok) return aviso($('vl-msg'), 'erro', (r && r.erro) || 'Não foi possível enviar.');
+        aviso($('vl-msg'), 'ok', 'Lembrete enviado. E-mails que ainda podem sair hoje: ' + r.cota + '.');
+      });
+    }; });
     var t = $('vl-todos'); if (t) t.onclick = function () { if (confirm('Enviar o convite do MAP OS para ' + semConvite + ' pessoa(s) validada(s) que ainda não receberam?')) vldEnviar([], t); };
   }
   function vldEnviar(chaves, botao) {
