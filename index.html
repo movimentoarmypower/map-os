@@ -1822,7 +1822,17 @@
     if (!r.configurado) {
       $('sos-subbar').innerHTML = '';
       $('ha-corpo').innerHTML = '<div class="card secao"><h2>MAP Solidário</h2><div class="botoes">' + link + '</div>' +
-        '<div class="msg alerta" style="margin-top:10px">A central de gestão ainda não está ligada ao portal. ' + (r.geral ? 'Falta colar duas informações no Apps Script do MAP OS (veja o passo a passo enviado na conversa). Depois disso, os cadastros, necessidades, municípios, doações e o Pet Solidário aparecem aqui sozinhos.' : 'A Gestão Geral está fazendo essa ligação.') + '</div></div>';
+        '<div class="msg alerta" style="margin-top:10px">A central de gestão ainda não está ligada ao portal. ' + (r.geral ? 'Para ligar, cole abaixo a chave secreta do projeto MAP Solidário no Supabase. Ela fica guardada só no MAP OS e não aparece para ninguém.' : 'A Gestão Geral está fazendo essa ligação.') + '</div>' +
+        (r.geral ? '<div style="margin-top:10px"><input id="mso-ch" type="password" autocomplete="off" placeholder="Cole aqui a chave secreta" style="width:100%;max-width:520px"> <button class="btn" id="mso-lig">Ligar ao portal</button><div id="mso-lig-msg" style="margin-top:8px"></div></div>' : '') + '</div>';
+      if (r.geral) $('mso-lig').onclick = function () {
+        var v = $('mso-ch').value.trim(); if (!v) return;
+        $('mso-lig').disabled = true; $('mso-lig-msg').innerHTML = '<p class="carregando">Testando a ligação com o portal...</p>';
+        sosChamar('msoLigar', [v], function (x) {
+          $('mso-ch').value = ''; $('mso-lig').disabled = false;
+          if (!x.ok) { $('mso-lig-msg').innerHTML = '<div class="msg erro">' + esc(x.erro) + '</div>'; return; }
+          $('mso-lig-msg').innerHTML = '<div class="msg">Ligado! Carregando os dados do portal...</div>'; setTimeout(sosProjSolidario, 800);
+        });
+      };
       return;
     }
     var mods = [['painel', 'Painel geral'], ['demandas', 'Demandas e necessidades'], ['municipios', 'Municípios'], ['voluntarios', 'Voluntariado'], ['parceiros', 'Empresas e parceiros'],
