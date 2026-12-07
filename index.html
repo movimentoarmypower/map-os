@@ -173,7 +173,6 @@
       if (c === 'Acompanhamento' && !(r.gestao || r.areas.indexOf('rh-sam') >= 0)) m += '<button class="sub" data-v="solicitacoes">Solicitações da minha equipe</button><button class="sub" data-v="presenca">Presença da minha equipe</button>';
       if (c === 'Frentes e projetos' && r.areas.indexOf('health-army') >= 0) m += '<button class="sub" data-v="area:health-army">Health Army</button>';
       if (c === 'Frentes e projetos' && r.areas.indexOf('sos-armys') >= 0) m += '<button class="sub" data-v="area:sos-armys">SOS Armys</button>';
-      if (c === 'Frentes e projetos' && r.areas.indexOf('jus-voz') >= 0) m += '<button class="sub" data-v="area:jus-voz">Sua Voz Importa</button>';
       if (c === 'Frentes e projetos') MODULOS.filter(function (x) { return x.frente && x.categoria === 'Frentes e projetos' && r.areas.indexOf(x.id) >= 0; }).sort(function (a, b) { return a.nome.localeCompare(b.nome); }).forEach(function (x) { m += '<button class="sub" data-v="area:' + x.id + '">' + esc(x.nome) + '</button>'; });
     });
     m += '<button data-v="guia">Como usar o MAP OS</button>';
@@ -2012,7 +2011,7 @@
     if (!r.ligado) { $('sos-subbar').innerHTML = ''; $('ha-corpo').innerHTML = '<div class="msg alerta">O MAP OS ainda não está ligado ao banco do portal (é o mesmo do MAP Solidário).</div>'; return; }
     var mods = [['painel', 'Visão geral'], ['campanhas', 'Campanhas'], ['calendario', 'Calendário'], ['inscricoes', 'Participantes e inscrições'], ['oportunidades', 'Oportunidades'],
       ['parceiros', 'Parceiros'], ['resultados', 'Resultados'], ['comunidade', 'Comunidade e moderação'], ['comunicados', 'Comunicados'], ['arquivos', 'Arquivos e materiais'], ['faq', 'Perguntas frequentes']];
-    if (eu.admin) mods = mods.concat([['equipe', 'Usuários e permissões'], ['config', 'Configurações'], ['historico', 'Histórico de auditoria']]);
+    if (eu.admin) mods = mods.concat([['equipe', 'Equipes das campanhas (no portal)'], ['config', 'Configurações'], ['historico', 'Histórico de auditoria']]);
     if (!r.inscricoes) mods = mods.filter(function (m) { return m[0] !== 'inscricoes'; });
     if (!r.posts) mods = mods.filter(function (m) { return m[0] !== 'comunidade'; });
     if (!mods.some(function (m) { return m[0] === CMP.mod; })) CMP.mod = 'painel';
@@ -2096,7 +2095,7 @@
   var CMP_CAMP_CAMPOS = [['nome', 'Nome da campanha *', 't'], ['subtitulo', 'Frase curta', 't'], ['slug', 'Endereço (ex.: roxo-pela-vida)', 't'], ['categoria_id', 'Categoria', 'cat'], ['status', 'Status', 's', null],
     ['projeto_resp_id', 'Projeto responsável', 'par'], ['equipe_resp', 'Equipe responsável', 't'], ['inicio', 'Início', 'd'], ['fim', 'Fim', 'd'], ['ordem', 'Ordem na lista', 'n'],
     ['logo_url', 'Logotipo oficial', 'img'], ['capa_url', 'Imagem / identidade visual', 'img'], ['cor1', 'Cor principal', 'cor'], ['cor2', 'Cor de apoio', 'cor'],
-    ['publicada', 'Publicada no portal', 'b'], ['destaque', 'Em destaque na página inicial', 'b'],
+    ['publicada', 'Publicada no portal', 'b'], ['destaque', 'Em destaque na página inicial', 'b'], ['permanente', 'Campanha permanente (sem data de encerramento)', 'b'],
     ['resumo', 'Breve descrição (card)', 'a', 2], ['apresentacao', 'Apresentação', 'a', 4], ['objetivos', 'Objetivos (um por linha)', 'a', 4], ['justificativa', 'Justificativa e contexto', 'a', 4],
     ['publico', 'Público beneficiado', 'a', 2], ['educativo', 'Informações educativas', 'a', 5], ['acoes_realizadas', 'Ações realizadas (uma por linha)', 'a', 3], ['acoes_futuras', 'Ações futuras (uma por linha)', 'a', 3], ['como_participar', 'Como participar desta campanha', 'a', 3]];
   function cmpCampanhas() {
@@ -2289,15 +2288,11 @@
 
    
   function cmpEquipe() {
-    var r = CMP.d;
-    $('cmp-c').innerHTML = '<p style="font-size:13px">A Gestão Geral e a equipe do Acolhe Army (no SOS Armys) já administram tudo. Aqui você dá acesso a outras pessoas, por perfil e por campanha. Elas entram pelo MAP OS com o próprio e-mail.</p>' +
-      haTab(['E-mail', 'Nome', 'Perfil', 'Campanhas', 'Ativo', ''], (r.equipe || []).map(function (e, i) { return '<tr><td>' + esc(e.email) + '</td><td>' + esc(e.nome || '') + '</td><td>' + esc(e.perfil) + '</td><td><small>' + esc((e.campanhas || []).map(cmpNomeCamp).join(', ') || 'todas do perfil') + '</small></td><td>' + cmpSim(e.ativo) + '</td>' +
-        '<td><button class="btn pq" data-cue="' + i + '">Editar</button> <button class="btn pq claro" data-cux="' + i + '">Tirar</button></td></tr>'; }), 'Ninguém além da equipe do Acolhe Army.') +
-      '<div class="botoes" style="margin-top:10px"><button class="btn" id="cu-novo">Dar acesso</button></div>';
-    var campos = [['email', 'E-mail *', 't'], ['nome', 'Nome', 't'], ['perfil', 'Perfil', 's', r.listas.perfis, true], ['ativo', 'Ativo', 'b'], ['campanhas', 'Campanhas (a Coordenação de Campanha só vê as marcadas)', 'multicamp']];
-    $('cu-novo').onclick = function () { cmpForm('Dar acesso ao Portal de Campanhas', 'camp_equipe', campos, { ativo: true, perfil: 'Coordenação de Campanha' }); };
-    document.querySelectorAll('[data-cue]').forEach(function (b) { b.onclick = function () { var e = r.equipe[+b.getAttribute('data-cue')]; cmpForm('Editar acesso', 'camp_equipe', campos, e); }; });
-    document.querySelectorAll('[data-cux]').forEach(function (b) { b.onclick = function () { var e = r.equipe[+b.getAttribute('data-cux')]; if (!confirm('Tirar o acesso de ' + e.email + ' (' + e.perfil + ')?')) return; sosChamar('campExcluir', ['camp_equipe', { email: e.email, perfil: e.perfil }], function (x) { if (!x.ok) return alert(x.erro); cmpRecarregar(); }); }; });
+    var url = 'https://movimentoarmypower.github.io/campanhas/#equipe/acessos';
+    $('cmp-c').innerHTML = '<div class="aviso">As equipes e os voluntários das campanhas trabalham no <b>próprio Portal de Campanhas</b>, na <b>Área da equipe</b>. Aqui no MAP OS fica só a equipe fixa do MAP.</div>' +
+      '<p style="font-size:13px">Para liberar alguém: entre no portal com o seu e-mail (código de 6 números), abra <b>Área da equipe › Acessos</b>, informe o e-mail da pessoa, o nível (Gestão, Coordenadora, Equipe ou Voluntário) e as campanhas. A pessoa entra no portal com esse e-mail e cai direto na Área da equipe.</p>' +
+      '<div class="botoes"><a class="btn" href="' + url + '" target="_blank" rel="noopener">Abrir a Área da equipe no portal</a></div>' +
+      ((CMP.d.equipe || []).length ? '<h4 style="margin-top:14px">Pessoas com acesso à Área da equipe do portal</h4>' + haTab(['E-mail', 'Nome', 'Nível', 'Campanhas', 'Ativo'], CMP.d.equipe.map(function (e) { return '<tr><td>' + esc(e.email) + '</td><td>' + esc(e.nome || '') + '</td><td>' + esc(e.perfil) + '</td><td><small>' + esc((e.campanhas || []).map(cmpNomeCamp).join(', ') || 'todas') + '</small></td><td>' + cmpSim(e.ativo) + '</td></tr>'; }), '') : '');
   }
 
    
@@ -2550,23 +2545,35 @@
     document.querySelectorAll('[data-vozaba]').forEach(function (b) { b.onclick = function () { VOZX.aba = b.getAttribute('data-vozaba'); vozDesenhar(); }; });
     if (d.equipe && VOZX.s && VOZX.s.erro && ['relatos', 'profs', 'portal', 'hist'].indexOf(VOZX.aba) >= 0) { $('voz-corpo').innerHTML = '<div class="msg erro">' + esc(VOZX.s.erro) + '</div>'; return; }
     ({ painel: vozPainel, cred: vozCred, materiais: vozMateriais, demandas: vozDemandas, equipe: vozEquipe, inicio: vozInicio, entregas: vozEntregas,
-      relatos: sviRelatosTela, profs: sviProfsTela, portal: sviPortalTela, hist: sviHistTela })[VOZX.aba]();
+      relatos: sviRelatosTela, profs: sviProfsTela, portal: sviPortalTela, hist: sviHistTela, acessos: sviAcessosTela, fila: sviFilaTela })[VOZX.aba]();
   };
   var _vozPainelOrig = vozPainel;
   vozPainel = function () {
     _vozPainelOrig();
     var s = VOZX.s; if (!s || s.erro) return;
     var p = s.painel, num = function (v, t, aba) { return '<div class="num"' + (aba ? ' style="cursor:pointer" data-svip="' + aba + '"' : '') + '><b>' + v + '</b><span>' + t + '</span></div>'; };
-    var h = '<div class="card"><h2>Painel da mobilização</h2><div class="nums">' + num(p.total, 'relatos na gestão', 'relatos') + num(p.map, 'recebidos pelo MAP', 'relatos') + num(p.bArmy, 'recebidos da B-Army Unidos', 'relatos') +
-      num(p.repetidos, 'envios repetidos ou nas duas origens', 'relatos') + num(p.semResp, 'sem responsável', 'relatos') + num(p.profCad, 'profissionais cadastrados', 'cred') + num(p.profAprov, 'profissionais aprovados', 'profs') +
+    var h = '<div class="card"><h2>Painel da mobilização</h2><div class="nums">' + num(p.total, 'envios recebidos (todas as origens)', 'relatos') + num(p.map, 'envios pelo formulário do MAP', 'relatos') + num(p.bArmy, 'envios pela B-Army Unidos', 'relatos') +
+      num(p.conta ? p.conta.repetidos : p.repetidos, 'repetidos ou nas duas origens', 'relatos') + num(p.semResp, 'sem responsável', 'relatos') + num(p.profCad, 'profissionais cadastrados', 'cred') + num(p.profAprov, 'profissionais aprovados', 'profs') +
       num(p.profPub, 'perfis publicados no portal', 'profs') + num(p.pendDocs, 'pendências de documentação (termo)', 'cred') + num(p.empresas, 'empresas apoiadoras publicadas', 'portal') + '</div>' +
       '<h3 style="margin-top:10px">Relatos por situação</h3><div class="nums">' + s.fluxo.map(function (f) { return num(p.porSituacao[f] || 0, esc(f), 'relatos'); }).join('') + '</div>' +
-      '<p style="font-size:12px;color:var(--texto-suave)">No portal público aparecem <b>' + p.publico.total + '</b> relatos (MAP + B-Army Unidos, sem contar a mesma pessoa duas vezes) e <b>' + p.publico.comRegistros + '</b> com registros anexados. Números atualizados ' + esc(p.publico.atualizado) + '.</p>' +
+      sviContaBloco(p) +
       '<h3>Atividades recentes</h3>' + haTab(['Quando', 'Quem', 'O quê', 'Registro'], s.historico.filter(function (x) { return x.acao !== 'Abriu o painel'; }).slice(0, 12).map(function (x) {
         return '<tr><td>' + esc(x.data) + '</td><td>' + esc(x.quem) + '</td><td>' + esc(x.acao) + (x.det ? '<br><small>' + esc(x.det) + '</small>' : '') + '</td><td>' + esc(x.reg) + '</td></tr>'; }), 'Nada ainda.') + '</div>';
     $('voz-corpo').insertAdjacentHTML('afterbegin', h);
     document.querySelectorAll('[data-svip]').forEach(function (b) { b.onclick = function () { VOZX.aba = b.getAttribute('data-svip'); vozDesenhar(); }; });
   };
+
+  function sviContaBloco(p) {
+    var k = p.conta; if (!k) return '';
+    var lin = function (a, b, forte) { return '<tr' + (forte ? ' style="font-weight:700"' : '') + '><td>' + a + '</td><td style="text-align:right">' + b + '</td></tr>'; };
+    return '<h3 style="margin-top:12px">Como os números são contados</h3><table class="tab" style="max-width:560px">' +
+      lin('Envios pelo formulário do MAP', k.map) + lin('Envios pela B-Army Unidos', k.bArmy) + lin('= Envios recebidos (total na gestão)', k.envios, 1) +
+      lin('− Repetidos ou enviados pelas duas origens', k.repetidos) + lin('= Relatos únicos (cada pessoa contada uma vez)', k.unicos, 1) + '</table>' +
+      '<p style="font-size:12px;color:var(--texto-suave);max-width:760px"><b>Envios recebidos</b> é tudo o que chegou, para trabalho da equipe (todos precisam ser lidos). ' +
+      '<b>Relatos únicos</b> é o número que vai para o portal público e para os relatórios: a mesma pessoa que enviou mais de uma vez, ou pelos dois canais, conta uma vez só. ' +
+      (k.manual != null ? '<br><b>Atenção:</b> a parte da B-Army Unidos no portal está usando o número informado manualmente na aba Contador_Parcerias (' + k.manual + '), e não a contagem automática (' + k.bArmyUnicos + '). Para voltar à contagem automática, apague o valor da célula B2 dessa aba. ' : '') +
+      '<br>No portal público hoje: <b>' + p.publico.total + '</b> relatos, <b>' + p.publico.comRegistros + '</b> com registros anexados. Atualizado ' + esc(k.atualizado) + '.</p>';
+  }
 
    
   function sviSelo(sit) { var f = VOZX.s.fluxo; return sit === f[f.length - 1] ? 'ok' : (/complementa/i.test(sit) ? 'ruim' : (sit === f[0] ? 'alerta' : '')); }
@@ -2624,9 +2631,12 @@
         '<label>Responsável pela análise</label><select id="sr-resp"><option value="">—</option>' + s.equipeNomes.map(function (n) { return '<option' + (g.resp === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' +
         '<label>Categoria (triagem)</label><input type="text" id="sr-cat" value="' + esc(g.categoria || '') + '" placeholder="Ex.: Segurança, Consumidor, Acessibilidade"></div><div>' +
         '<label>Encaminhamento</label><textarea id="sr-enc" rows="2">' + esc(g.enc || '') + '</textarea><label>Complementação pedida à pessoa</label><textarea id="sr-com" rows="2">' + esc(g.compl || '') + '</textarea></div></div>' +
-        '<label>Observações internas (não aparecem para o público nem para quem enviou)</label><textarea id="sr-obs" rows="3">' + esc(g.obs || '') + '</textarea><button class="btn" id="sr-ok">Salvar</button></div>';
+        '<label>Observações internas (não aparecem para o público nem para quem enviou)</label><textarea id="sr-obs" rows="3">' + esc(g.obs || '') + '</textarea><button class="btn" id="sr-ok">Salvar</button></div>' +
+        '<div class="card"><h3>Atualização para a pessoa</h3><p style="font-size:12px">Aparece na Área restrita de quem enviou este relato, junto com a situação em linguagem simples. Não escreva observações internas aqui.</p><textarea id="sr-pub" rows="3" placeholder="Carregando..."></textarea><label class="check" style="font-weight:normal"><input type="checkbox" id="sr-pubav" checked> Avisar a pessoa por e-mail</label><button class="btn" id="sr-pubok">Publicar atualização</button></div>';
       h += '<h3>Histórico deste relato</h3>' + haTab(['Quando', 'Quem', 'O quê'], r.historico.map(function (y) { return '<tr><td>' + esc(y.data) + '</td><td>' + esc(y.quem) + '</td><td>' + esc(y.acao) + (y.det ? '<br><small>' + esc(y.det) + '</small>' : '') + '</td></tr>'; }), 'Sem movimentações.');
       vozModal(h);
+      if ($('sr-pub')) { vozChamar('sviRelatoPublico', [x.protocolo, null, false], function (z) { if (z.ok && $('sr-pub')) { $('sr-pub').value = z.texto || ''; $('sr-pub').placeholder = 'Ex.: Seu relato foi analisado e incluído no dossiê da mobilização.'; } });
+        $('sr-pubok').onclick = function () { var b2 = this; b2.disabled = true; vozChamar('sviRelatoPublico', [x.protocolo, $('sr-pub').value, $('sr-pubav').checked], function (z) { b2.disabled = false; aviso($('vz-msg'), z.ok ? 'ok' : 'erro', z.ok ? ('Atualização publicada' + (z.avisado ? ' e pessoa avisada por e-mail.' : '.')) : z.erro); }); }; }
       if ($('sr-ok')) $('sr-ok').onclick = function () {
         var b = this; b.disabled = true;
         vozChamar('sviRelatoSalvar', [x.protocolo, { situacao: $('sr-sit').value, resp: $('sr-resp').value, categoria: $('sr-cat').value, obs: $('sr-obs').value, enc: $('sr-enc').value, compl: $('sr-com').value }], function (z) {
@@ -2721,6 +2731,224 @@
       haTab(['Quando', 'Quem', 'O quê', 'Registro', 'Detalhe'], s.historico.map(function (x) { return '<tr><td>' + esc(x.data) + '</td><td>' + esc(x.quem) + '</td><td>' + esc(x.acao) + '</td><td>' + esc(x.reg) + '</td><td><small>' + esc(x.det) + '</small></td></tr>'; }), 'Nada ainda.');
   }
 
+
+   
+  var SVIAC = { d: null, filtro: '' };
+  function sviAcessosTela() {
+    $('voz-corpo').innerHTML = '<p class="carregando">Carregando acessos...</p>';
+    vozChamar('sviAcessosAbrir', [], function (r) {
+      if (!r.ok) { $('voz-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      SVIAC.d = r; sviAcLista();
+    });
+  }
+  function sviAcNivel(n) { return ['—', 'Consultar', 'Editar', 'Administrar'][n] || '—'; }
+  function sviAcLista() {
+    var r = SVIAC.d, f = SVIAC.filtro.toLowerCase(), l = r.lista.filter(function (x) { return !f || (x.nome + ' ' + x.email).toLowerCase().indexOf(f) >= 0; });
+    var cab = '<tr><th>Pessoa</th><th>Perfis</th><th>Entra</th>' + r.areas.map(function (a) { return '<th style="font-size:11px;writing-mode:vertical-rl;transform:rotate(180deg);padding:6px 2px">' + esc(a[1]) + '</th>'; }).join('') + '<th></th></tr>';
+    var cor = function (n) { return ['#f3f0f4', '#eaf3ff', '#fff4dc', '#e6f5e1'][n]; };
+    $('voz-corpo').innerHTML = '<div class="card"><h2>Gestão de acessos</h2><p style="font-size:13px">Cada pessoa tem um ou mais <b>perfis</b>. Cada perfil traz um padrão por área (Sem acesso, Consultar, Editar, Administrar), e a Gestão pode ajustar área por área. O que está aqui vale no servidor: quem não tem permissão não recebe o dado, nem por link direto. ' +
+      'A equipe fixa trabalha no MAP OS. Especialistas, voluntários e parceiros trabalham só no portal Sua Voz Importa.</p>' +
+      '<div class="botoes">' + (r.eu.pode ? '<button class="btn" id="sac-novo">Dar acesso a uma pessoa</button>' : '<span class="selo">Você pode consultar. Alterações: Gestão Geral.</span>') + '<input id="sac-busca" placeholder="Buscar nome ou e-mail" value="' + esc(SVIAC.filtro) + '" style="max-width:260px"></div>' +
+      '<div style="overflow:auto;margin-top:10px"><table class="tab"><thead>' + cab + '</thead><tbody>' + l.map(function (x, i) {
+        var pf = (x.acesso && x.acesso.perfis.length ? x.acesso.perfis : x.papeis);
+        return '<tr' + (x.revogado ? ' style="opacity:.55"' : '') + '><td><b>' + esc(x.nome || x.email) + '</b><br><small>' + esc(x.email) + '</small><br><small style="color:#8a7a8f">' + esc(x.origem.join(' · ')) + '</small></td><td><small>' + esc(pf.join(', ') || '—') + '</small>' + (x.revogado ? '<br><span class="selo ruim">revogado</span>' : '') + '</td>' +
+          '<td><small>' + (x.entraMapos ? 'MAP OS + portal' : x.entraPortal ? 'Só portal' : 'Ainda não') + '</small></td>' +
+          r.areas.map(function (a) { var n = x.perm[a[0]] || 0; return '<td title="' + esc(a[1] + ': ' + sviAcNivel(n)) + '" style="text-align:center;background:' + cor(n) + ';font-size:11px">' + (n ? ['', 'C', 'E', 'A'][n] : '·') + '</td>'; }).join('') +
+          '<td>' + (r.eu.pode ? '<button class="btn pq claro" data-sac="' + i + '">Editar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<p style="font-size:12px;margin-top:8px">C = Consultar · E = Editar · A = Administrar · · = Sem acesso</p></div>' +
+      '<div class="card"><h3>Perfis e responsabilidades</h3>' + haTab(['Perfil', 'Responsabilidade', 'Onde trabalha'], r.perfis.map(function (p) { return '<tr><td><b>' + esc(p.nome) + '</b></td><td>' + esc(p.resp) + '</td><td>' + (p.interno ? 'MAP OS (e portal)' : 'Só no portal') + '</td></tr>'; }), '') +
+      '<p style="font-size:12px">Participante público: entra no portal só para ver os próprios relatos, perguntas e respostas. Não precisa de cadastro aqui.</p></div>';
+    var b = $('sac-busca'); b.onkeydown = function (e) { if (e.key === 'Enter') { SVIAC.filtro = b.value.trim(); sviAcLista(); } };
+    if ($('sac-novo')) $('sac-novo').onclick = function () { sviAcForm({ email: '', nome: '', acesso: null, papeis: [] }); };
+    document.querySelectorAll('[data-sac]').forEach(function (x) { x.onclick = function () { sviAcForm(l[+x.getAttribute('data-sac')]); }; });
+  }
+  function sviAcForm(x) {
+    var r = SVIAC.d, ac = x.acesso || { perfis: x.papeis || [], ajustes: {}, ativo: true, termo: '', obs: '' };
+    var padrao = function (perfis) { var o = {}; r.areas.forEach(function (a) { o[a[0]] = 0; }); perfis.forEach(function (n) { var p = r.perfis.filter(function (q) { return q.nome === n; })[0]; if (p) Object.keys(p.p).forEach(function (k) { o[k] = Math.max(o[k], p.p[k]); }); }); return o; };
+    $('voz-corpo').innerHTML = '<div class="card"><h2>' + (x.email ? 'Acesso de ' + esc(x.nome || x.email) : 'Dar acesso a uma pessoa') + '</h2>' +
+      '<div class="grade2"><label>E-mail *<input id="sacf-email" value="' + esc(x.email) + '"' + (x.email ? ' readonly' : '') + '></label><label>Nome<input id="sacf-nome" value="' + esc(x.nome || (x.acesso && x.acesso.nome) || '') + '"></label></div>' +
+      '<h3>Perfis</h3><p style="font-size:12px">Marque um ou mais. Profissional credenciado só funciona com o credenciamento em "Acesso liberado" (termo assinado). Voluntário e parceiro precisam da data do termo.</p><div class="chips">' +
+      r.perfis.map(function (p) { return '<label class="chip" title="' + esc(p.resp) + '"><input type="checkbox" class="sacf-pf" value="' + esc(p.nome) + '"' + (ac.perfis.indexOf(p.nome) >= 0 ? ' checked' : '') + '> ' + esc(p.nome) + '</label>'; }).join('') + '</div>' +
+      '<div class="grade2"><label>Termo assinado em<input id="sacf-termo" placeholder="dd/mm/aaaa" value="' + esc(ac.termo || '') + '"></label><label>Situação<select id="sacf-ativo"><option value="1"' + (ac.ativo !== false ? ' selected' : '') + '>Ativo</option><option value="0"' + (ac.ativo === false ? ' selected' : '') + '>Revogado</option></select></label></div>' +
+      '<h3>Permissões por área</h3><p style="font-size:12px">"Padrão" segue os perfis marcados. Escolha outro nível só quando quiser abrir ou restringir uma área para esta pessoa.</p><div id="sacf-matriz"></div>' +
+      '<label>Observações internas<textarea id="sacf-obs" rows="2">' + esc(ac.obs || '') + '</textarea></label>' +
+      '<label class="chip" style="margin:8px 0"><input type="checkbox" id="sacf-avisar"' + (x.email ? '' : ' checked') + '> Enviar convite individual por e-mail (entrada pelo portal com código)</label>' +
+      '<div id="sacf-res"></div><div class="botoes"><button class="btn" id="sacf-ok">Salvar acesso</button><button class="btn claro" id="sacf-volta">Voltar</button></div></div>';
+    var desenhar = function () {
+      var pf = [].slice.call(document.querySelectorAll('.sacf-pf:checked')).map(function (c) { return c.value; }), pd = padrao(pf);
+      $('sacf-matriz').innerHTML = haTab(['Área', 'Padrão dos perfis', 'Nível para esta pessoa'], r.areas.map(function (a) { var v = ac.ajustes && a[0] in ac.ajustes ? String(ac.ajustes[a[0]]) : '';
+        return '<tr><td>' + esc(a[1]) + '</td><td>' + sviAcNivel(pd[a[0]]) + '</td><td><select class="sacf-aj" data-area="' + a[0] + '"><option value="">Padrão</option>' + r.niveis.map(function (n, i) { return '<option value="' + i + '"' + (v === String(i) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></td></tr>'; }), '');
+      document.querySelectorAll('.sacf-aj').forEach(function (s) { s.onchange = function () { ac.ajustes = ac.ajustes || {}; if (s.value === '') delete ac.ajustes[s.getAttribute('data-area')]; else ac.ajustes[s.getAttribute('data-area')] = +s.value; }; });
+    };
+    document.querySelectorAll('.sacf-pf').forEach(function (c) { c.onchange = desenhar; }); desenhar();
+    $('sacf-volta').onclick = sviAcLista;
+    $('sacf-ok').onclick = function () {
+      var bt = this, d = { email: $('sacf-email').value, nome: $('sacf-nome').value, perfis: [].slice.call(document.querySelectorAll('.sacf-pf:checked')).map(function (c) { return c.value; }),
+        ajustes: ac.ajustes || {}, termo: $('sacf-termo').value, ativo: $('sacf-ativo').value === '1', obs: $('sacf-obs').value, avisar: $('sacf-avisar').checked };
+      bt.disabled = true; vozChamar('sviAcessoSalvar', [d], function (x2) { bt.disabled = false; if (!x2.ok) { $('sacf-res').innerHTML = '<div class="msg erro">' + esc(x2.erro) + '</div>'; return; } sviAcessosTela(); });
+    };
+  }
+  var _vozAbasAc = vozAbas;
+  vozAbas = function () {
+    var d = VOZX.d, pm = d.perm || null, l = _vozAbasAc();
+    if (!d.equipe || !pm) return l;
+    var area = { relatos: 'relatos', cred: 'credenciamentos', profs: 'profissionais', materiais: 'materiais', demandas: 'demandas', hist: 'historico', equipe: 'equipe', portal: 'config' };
+    l = l.filter(function (a) { return !area[a[0]] || pm[area[a[0]]] >= 1 || (a[0] === 'portal' && pm.comunicados >= 2); });
+    if (pm.config >= 1) l.push(['acessos', 'Gestão de acessos']);
+    return l;
+  };
+
+   
+  var SVIDM = { x: null, f: '', p: '' };
+  var _vozDemandasOrig = vozDemandas;
+  function sviDmSel(s) { return /Aprovada|Integrada/.test(s) ? 'ok' : /Ajustes|Cancelada/.test(s) ? 'ruim' : 'alerta'; }
+  function sviDmPri(p) { return '<span class="selo ' + ({ Urgente: 'ruim', Alta: 'alerta', Normal: '', Baixa: 'ok' }[p] || '') + '">' + esc(p || 'Normal') + '</span>'; }
+  vozDemandas = function () {
+    var d = VOZX.d; if (!d.equipe) return _vozDemandasOrig();
+    $('voz-corpo').innerHTML = '<p class="carregando">Carregando demandas...</p>';
+    vozChamar('sviDemDados', [], function (x) { if (!x.ok) { $('voz-corpo').innerHTML = '<div class="msg erro">' + esc(x.erro) + '</div>'; return; } SVIDM.x = x; sviDmLista(); });
+  };
+  function sviDmNome(em) { var p = (SVIDM.x.equipe || []).filter(function (q) { return q.email === em; })[0]; return p ? p.nome : (em || '—'); }
+  function sviDmLista() {
+    var d = VOZX.d, x = SVIDM.x, ex = function (id) { return x.extras[id] || { prioridade: 'Normal', anexos: [] }; };
+    var l = d.demandas.filter(function (m) { return (!SVIDM.f || m.situacao === SVIDM.f) && (!SVIDM.p || ex(m.id).prioridade === SVIDM.p); });
+    var ativos = (d.creds || []).filter(function (c) { return c.situacao === 'Acesso liberado'; });
+    var h = '<div class="card"><h2>Demandas e entregas</h2><div class="botoes"><select id="sdm-f"><option value="">Todas as situações</option>' + haOpc(d.demSit, SVIDM.f) + '</select><select id="sdm-p"><option value="">Todas as prioridades</option>' + haOpc(x.prioridades, SVIDM.p) + '</select></div>' +
+      haTab(['ID', 'Especialista', 'Demanda', 'Prioridade', 'Prazo', 'Revisão', 'Situação', 'Atualização', ''], l.map(function (m) { var e = ex(m.id);
+        return '<tr><td>' + esc(m.id) + '</td><td>' + esc(m.nomeEsp) + '</td><td><b>' + esc(m.titulo) + '</b>' + (e.anexos.length ? '<br><small>' + e.anexos.length + ' anexo(s)</small>' : '') + '</td><td>' + sviDmPri(e.prioridade) + '</td><td>' + esc(m.prazo || '—') + '</td><td><small>' + esc(e.revisor ? sviDmNome(e.revisor) : '—') + '</small></td>' +
+          '<td><span class="selo ' + sviDmSel(m.situacao) + '">' + esc(m.situacao) + '</span>' + (e.concluidaEm ? '<br><small>concluída ' + esc(e.concluidaEm) + '</small>' : '') + '</td><td><small>' + esc(((x.hist[m.id] || []).slice(-1)[0] || {}).data || m.criada) + '</small></td><td><button class="btn pq" data-sdm="' + esc(m.id) + '">Abrir</button></td></tr>'; }), 'Nenhuma demanda.') + '</div>';
+    if (d.decide && x.pode) h += '<div class="card"><h2>Nova demanda</h2><div class="duas"><div><label>Especialista *</label><select id="dm-esp">' + (ativos.map(function (c) { return '<option value="' + esc(c.email) + '">' + esc(c.nome + ' · ' + c.area) + '</option>'; }).join('') || '<option value="">Nenhum especialista com acesso liberado</option>') + '</select>' +
+      '<label>Título *</label><input type="text" id="dm-tit"><div class="duas"><div><label>Prazo</label><input type="date" id="dm-prazo"></div><div><label>Prioridade</label><select id="dm-pri">' + haOpc(x.prioridades, 'Normal') + '</select></div></div>' +
+      '<label>Responsável pela revisão</label><select id="dm-rev"><option value="">Definir depois</option>' + x.equipe.map(function (q) { return '<option value="' + esc(q.email) + '">' + esc(q.nome) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>Materiais autorizados</label><div class="checks">' + (d.materiais.map(function (m) { return '<label><input type="checkbox" class="dm-mat" value="' + esc(m.id) + '"> ' + esc(m.id + ' · ' + m.titulo) + '</label>'; }).join('') || '<span class="vazio">Cadastre os materiais primeiro.</span>') + '</div>' +
+      '<label>Arquivo anexo (opcional)</label><input type="file" id="dm-arq"></div></div><label>O que precisa ser analisado (perguntas técnicas) *</label><textarea id="dm-desc"></textarea><button class="btn" id="dm-ok">Enviar demanda ao especialista</button><div id="dm-msg"></div></div>';
+    $('voz-corpo').innerHTML = h;
+    $('sdm-f').onchange = function () { SVIDM.f = this.value; sviDmLista(); }; $('sdm-p').onchange = function () { SVIDM.p = this.value; sviDmLista(); };
+    document.querySelectorAll('[data-sdm]').forEach(function (b) { b.onclick = function () { sviDmFicha(b.getAttribute('data-sdm')); }; });
+    if ($('dm-ok')) $('dm-ok').onclick = function () {
+      var bt = this, m = []; document.querySelectorAll('.dm-mat').forEach(function (c) { if (c.checked) m.push(c.value); }); bt.disabled = true;
+      vozChamar('vozDemandaSalvar', [{ especialista: $('dm-esp').value, titulo: $('dm-tit').value, descricao: $('dm-desc').value, prazo: $('dm-prazo').value, materiais: m }], function (r) {
+        if (!r.ok) { bt.disabled = false; $('dm-msg').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+        var extra = { id: r.id, prioridade: $('dm-pri').value, revisor: $('dm-rev').value }, f = $('dm-arq').files[0];
+        var fim = function () { vozChamar('sviDemAtualizar', [extra], function () { telaVoz('demandas'); }); };
+        if (f) haArq($('dm-arq')).then(function (a) { if (a) extra.anexo = { nome: a.nome, tipo: a.tipo, b64: a.b64 }; fim(); }); else fim();
+      });
+    };
+  }
+  function sviDmFicha(id) {
+    var d = VOZX.d, x = SVIDM.x, m = d.demandas.filter(function (q) { return q.id === id; })[0], e = x.extras[id] || { prioridade: 'Normal', anexos: [] }, hist = (x.hist[id] || []).slice().reverse();
+    var ents = d.entregas.filter(function (q) { return q.demanda === id; });
+    $('voz-corpo').innerHTML = '<div class="card"><div class="botoes"><button class="btn pq claro" id="sdf-volta">‹ Voltar às demandas</button></div><h2>' + esc(m.id) + ' · ' + esc(m.titulo) + '</h2>' +
+      '<p><span class="selo ' + sviDmSel(m.situacao) + '">' + esc(m.situacao) + '</span> ' + sviDmPri(e.prioridade) + ' · Especialista: <b>' + esc(m.nomeEsp) + '</b> · Enviada em ' + esc(m.criada) + (e.entregueEm ? ' · Entregue em ' + esc(e.entregueEm) : '') + (e.concluidaEm ? ' · Concluída em ' + esc(e.concluidaEm) : '') + '</p>' +
+      '<p style="white-space:pre-wrap">' + esc(m.descricao) + '</p><p><small>Materiais: ' + esc(m.materiais.join(', ') || '—') + '</small></p>' +
+      (x.pode ? '<div class="duas"><div><label>Prioridade</label><select id="sdf-pri">' + haOpc(x.prioridades, e.prioridade) + '</select><label>Prazo</label><input type="date" id="sdf-prazo"></div><div><label>Responsável pela revisão</label><select id="sdf-rev"><option value="">Sem responsável</option>' +
+        x.equipe.map(function (q) { return '<option value="' + esc(q.email) + '"' + (q.email === e.revisor ? ' selected' : '') + '>' + esc(q.nome) + '</option>'; }).join('') + '</select><label>Situação</label><select id="sdf-sit">' + haOpc(d.demSit, m.situacao) + '</select></div></div><button class="btn" id="sdf-salvar">Salvar alterações</button>' : '') + '<div id="sdf-msg"></div></div>' +
+      '<div class="card"><h3>Arquivos anexados</h3>' + (e.anexos.length ? e.anexos.map(function (a, i) { return '<p><a target="_blank" href="' + esc(a.url) + '">' + esc(a.nome) + '</a> <small>· ' + esc(a.por || '') + ' · ' + esc(a.em || '') + '</small>' + (x.pode ? ' <button class="btn pq claro" data-sdx="' + i + '">Retirar</button>' : '') + '</p>'; }).join('') : '<p class="vazio">Nenhum anexo.</p>') +
+      (x.pode ? '<div class="duas"><div><label>Enviar arquivo</label><input type="file" id="sdf-arq"></div><div><label>ou link do Google Drive</label><input id="sdf-link" placeholder="https://drive.google.com/..."><label>Nome do anexo</label><input id="sdf-anome"></div></div><button class="btn pq" id="sdf-anexar">Anexar</button><p style="font-size:12px">O anexo é liberado só para o especialista desta demanda.</p>' : '') + '</div>' +
+      '<div class="card"><h3>Entregas e revisões</h3>' + (ents.length ? haTab(['ID', 'Tipo', 'Enviado', 'Situação', 'Revisão', ''], ents.map(function (q) { var i = d.entregas.indexOf(q);
+        return '<tr><td>' + esc(q.id) + '</td><td>' + esc(q.tipo) + (q.obs ? '<br><small>' + esc(q.obs) + '</small>' : '') + '</td><td>' + esc(q.enviado) + '</td><td><span class="selo ' + sviDmSel(q.situacao) + '">' + esc(q.situacao) + '</span></td><td><small>' + esc(q.revisao) + '</small></td><td>' +
+          (q.arquivo && q.arquivo !== 'Sim' ? '<a class="btn pq claro" target="_blank" href="' + esc(q.arquivo) + '">Abrir</a> ' : '') + (d.decide || d.juridica ? '<button class="btn pq" data-sdr="' + i + '">Aprovar ou pedir ajustes</button>' : '') + '</td></tr>'; }), '') : '<p class="vazio">Nenhuma entrega ainda.</p>') + '</div>' +
+      '<div class="card"><h3>Registro de conclusão</h3>' + (e.conclusao ? '<p style="white-space:pre-wrap">' + esc(e.conclusao) + '</p><p><small>Concluída em ' + esc(e.concluidaEm) + '</small></p>' : '<p class="vazio">Ainda não concluída.</p>') +
+        (x.conclui ? '<label>Resultado final</label><select id="sdf-fim">' + haOpc(['Aprovada', 'Integrada ao dossiê', 'Cancelada'], 'Integrada ao dossiê') + '</select><label>Registro (o que foi entregue, como será usado no dossiê, observações)</label><textarea id="sdf-concl"></textarea><button class="btn" id="sdf-concluir">Registrar conclusão</button>' : '') + '</div>' +
+      '<div class="card"><h3>Histórico de alterações</h3>' + (hist.length ? haTab(['Quando', 'Quem', 'O que mudou'], hist.map(function (h) { return '<tr><td><small>' + esc(h.data) + '</small></td><td><small>' + esc(h.quem) + '</small></td><td>' + esc(h.acao) + (h.det ? '<br><small>' + esc(h.det) + '</small>' : '') + '</td></tr>'; }), '') : '<p class="vazio">Sem registros ainda. A partir de agora, toda alteração fica registrada aqui.</p>') + '</div>';
+    var salvar = function (dados, bt) { if (bt) bt.disabled = true; dados.id = id; vozChamar('sviDemAtualizar', [dados], function (r) { if (bt) bt.disabled = false; if (!r.ok) { $('sdf-msg').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; window.scrollTo(0, 0); return; } vozChamar('sviDemDados', [], function (x2) { if (x2.ok) SVIDM.x = x2; telaVozVolta(id); }); }); };
+    var telaVozVolta = function (i) { vozChamar('vozAbrir', [], function (r) { if (r.ok) VOZX.d = sviManterPerm(r); sviDmFicha(i); }); };
+    $('sdf-volta').onclick = function () { sviDmLista(); };
+    if ($('sdf-salvar')) $('sdf-salvar').onclick = function () { var bt = this, nova = $('sdf-sit').value;
+      var seg = function () { salvar({ prioridade: $('sdf-pri').value, revisor: $('sdf-rev').value, prazo: $('sdf-prazo').value }, bt); };
+      if (nova !== m.situacao) vozChamar('vozDemandaSalvar', [{ id: id, situacao: nova }], function (r) { if (!r.ok) { $('sdf-msg').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } seg(); }); else seg(); };
+    if ($('sdf-anexar')) $('sdf-anexar').onclick = function () { var bt = this, f = $('sdf-arq').files[0];
+      if (f) haArq($('sdf-arq')).then(function (a) { if (a) salvar({ anexo: { nome: $('sdf-anome').value || a.nome, tipo: a.tipo, b64: a.b64 } }, bt); });
+      else if ($('sdf-link').value.trim()) salvar({ anexo: { nome: $('sdf-anome').value || 'Anexo', link: $('sdf-link').value.trim() } }, bt); };
+    document.querySelectorAll('[data-sdx]').forEach(function (b) { b.onclick = function () { if (confirm('Retirar este anexo? O especialista perde o acesso a ele.')) salvar({ removerAnexo: +b.getAttribute('data-sdx') }, b); }; });
+    if ($('sdf-concluir')) $('sdf-concluir').onclick = function () { salvar({ conclusao: { situacao: $('sdf-fim').value, texto: $('sdf-concl').value } }, this); };
+    document.querySelectorAll('[data-sdr]').forEach(function (b) { b.onclick = function () {
+      var q = d.entregas[+b.getAttribute('data-sdr')], sits = d.entSit.filter(function (s) { return s !== 'Recebida' && (d.decide || s !== 'Integrada ao dossiê'); });
+      vozModal('<h2>Revisar ' + esc(q.id) + ' · ' + esc(q.tipo) + '</h2><label>Decisão</label><select id="vr-sit">' + haOpc(sits, 'Aprovada') + '</select><label>Comentário da revisão (vai para o especialista quando houver ajustes)</label><textarea id="vr-txt">' + esc(q.revisao) + '</textarea><button class="btn" id="vr-ok" style="margin-top:10px">Salvar revisão</button>');
+      $('vr-ok').onclick = function () { vozChamar('vozEntregaRevisar', [q.id, { situacao: $('vr-sit').value, revisao: $('vr-txt').value }], function (r) { if (!r.ok) return alert(r.erro); $('modal').style.display = 'none'; vozChamar('sviDemDados', [], function (x2) { if (x2.ok) SVIDM.x = x2; telaVozVolta(id); }); }); };
+    }; });
+  }
+  function sviManterPerm(r) { return r; }
+
+   
+  var SVIMT = { x: null, t: '', a: '', s: 'Ativo', q: '' };
+  var _vozMateriaisOrig = vozMateriais;
+  vozMateriais = function () {
+    var d = VOZX.d; if (!d.equipe) return _vozMateriaisOrig();
+    $('voz-corpo').innerHTML = '<p class="carregando">Carregando a biblioteca...</p>';
+    vozChamar('sviMatDados', [], function (x) { if (!x.ok) { $('voz-corpo').innerHTML = '<div class="msg erro">' + esc(x.erro) + '</div>'; return; } SVIMT.x = x; sviMtLista(); });
+  };
+  function sviMtLista() {
+    var x = SVIMT.x, q = SVIMT.q.toLowerCase();
+    var l = x.materiais.filter(function (m) { return (!SVIMT.t || m.tipo === SVIMT.t) && (!SVIMT.a || m.especialidades.indexOf(SVIMT.a) >= 0) && (!SVIMT.s || m.situacao === SVIMT.s) && (!q || (m.id + ' ' + m.titulo + ' ' + m.descricao + ' ' + m.responsavel).toLowerCase().indexOf(q) >= 0); });
+    $('voz-corpo').innerHTML = '<div class="card"><h2>Biblioteca de materiais</h2><p style="font-size:13px">Cada material tem classificação, responsável, versão e permissões. No portal, quem tem nível Consultar vê só os materiais das próprias demandas, da própria especialidade ou liberados para o seu nome. Materiais com dados pessoais só abrem para quem tem acesso a Relatos.</p>' +
+      '<div class="botoes">' + (x.pode ? '<button class="btn" id="smt-novo">Novo material</button>' : '') + '<select id="smt-t"><option value="">Todas as classificações</option>' + haOpc(x.tipos, SVIMT.t) + '</select><select id="smt-a"><option value="">Todas as especialidades</option>' + haOpc(x.areas, SVIMT.a) + '</select>' +
+      '<select id="smt-s">' + haOpc(['Ativo', 'Arquivado'], SVIMT.s) + '<option value=""' + (SVIMT.s ? '' : ' selected') + '>Ativos e arquivados</option></select><input id="smt-q" placeholder="Buscar" value="' + esc(SVIMT.q) + '" style="max-width:200px"></div>' +
+      haTab(['ID', 'Material', 'Classificação', 'Quem vê', 'Responsável', 'Versão', 'Atualizado', ''], l.map(function (m) {
+        var quem = (m.especialidades.length ? m.especialidades.join(', ') : '') + (m.pessoas.length ? (m.especialidades.length ? ' + ' : '') + m.pessoas.length + ' pessoa(s)' : '');
+        return '<tr' + (m.situacao === 'Arquivado' ? ' style="opacity:.55"' : '') + '><td>' + esc(m.id) + '</td><td><b>' + esc(m.titulo) + '</b>' + (m.pessoais ? ' <span class="selo ruim">dados pessoais</span>' : '') + (m.descricao ? '<br><small>' + esc(m.descricao) + '</small>' : '') + '</td><td><small>' + esc(m.tipo) + '</small></td>' +
+          '<td><small>' + esc(quem || 'Só por demanda') + '</small></td><td><small>' + esc(m.responsavel) + '</small></td><td>v' + m.versao + '</td><td><small>' + esc(m.atualizado) + '</small></td><td>' + (m.link ? '<a class="btn pq claro" target="_blank" href="' + esc(m.link) + '">Abrir</a> ' : '') + '<button class="btn pq" data-smt="' + esc(m.id) + '">' + (x.pode ? 'Editar' : 'Ver') + '</button></td></tr>'; }), 'Nenhum material com esses filtros.') + '</div>';
+    $('smt-t').onchange = function () { SVIMT.t = this.value; sviMtLista(); }; $('smt-a').onchange = function () { SVIMT.a = this.value; sviMtLista(); }; $('smt-s').onchange = function () { SVIMT.s = this.value; sviMtLista(); };
+    $('smt-q').onkeydown = function (e) { if (e.key === 'Enter') { SVIMT.q = this.value.trim(); sviMtLista(); } };
+    if ($('smt-novo')) $('smt-novo').onclick = function () { sviMtForm(null); };
+    document.querySelectorAll('[data-smt]').forEach(function (b) { b.onclick = function () { sviMtForm(x.materiais.filter(function (m) { return m.id === b.getAttribute('data-smt'); })[0]); }; });
+  }
+  function sviMtForm(m) {
+    var x = SVIMT.x, novo = !m; m = m || { titulo: '', tipo: '', descricao: '', especialidades: [], pessoas: [], responsavel: '', pessoais: false, situacao: 'Ativo', versoes: [], versao: 1, obs: '' };
+    var gente = x.especialistas.map(function (p) { return { email: p.email, rot: p.nome + ' · ' + p.area }; }).concat(x.equipe.map(function (p) { return { email: p.email, rot: p.nome + ' · equipe interna' }; }));
+    $('voz-corpo').innerHTML = '<div class="card"><div class="botoes"><button class="btn pq claro" id="smf-volta">‹ Voltar à biblioteca</button></div><h2>' + (novo ? 'Novo material' : esc(m.id) + ' · ' + esc(m.titulo) + ' <small>(versão ' + m.versao + ')</small>') + '</h2>' +
+      '<div class="duas"><div><label>Título *</label><input id="smf-tit" value="' + esc(m.titulo) + '"><label>Classificação *</label><select id="smf-tipo">' + haOpc(x.tipos, m.tipo, 'Escolha') + '</select><label>Responsável pelo material</label><input id="smf-resp" value="' + esc(m.responsavel) + '" placeholder="Nome de quem cuida deste material"></div>' +
+      '<div><label>' + (novo ? 'Link no Google Drive do MAP' : 'Nova versão: link no Google Drive (deixe vazio para manter)') + '</label><input id="smf-link" placeholder="https://drive.google.com/..."><label>ou enviar o arquivo</label><input type="file" id="smf-arq">' + (novo ? '' : '<label>O que mudou nesta versão</label><input id="smf-nota">') + '</div></div>' +
+      '<label>Descrição</label><textarea id="smf-desc" rows="3">' + esc(m.descricao) + '</textarea>' +
+      '<h3>Quem pode ver no portal</h3><p style="font-size:12px">Além das demandas em que o material for incluído. A liberação no Google Drive é feita automaticamente para essas pessoas.</p><label>Por especialidade</label><div class="checks">' + x.areas.map(function (a) { return '<label><input type="checkbox" class="smf-esp" value="' + esc(a) + '"' + (m.especialidades.indexOf(a) >= 0 ? ' checked' : '') + '> ' + esc(a) + '</label>'; }).join('') + '</div>' +
+      '<label>Por pessoa</label><div class="checks" style="max-height:180px;overflow:auto">' + gente.map(function (p) { return '<label><input type="checkbox" class="smf-pes" value="' + esc(p.email) + '"' + (m.pessoas.indexOf(p.email) >= 0 ? ' checked' : '') + '> ' + esc(p.rot) + '</label>'; }).join('') + '</div>' +
+      '<label class="check" style="font-weight:normal"><input type="checkbox" id="smf-pess"' + (m.pessoais ? ' checked' : '') + '> Contém dados pessoais (só abre para quem tem acesso a Relatos)</label>' +
+      (!novo && x.admin ? '<label>Situação</label><select id="smf-sit">' + haOpc(['Ativo', 'Arquivado'], m.situacao) + '</select>' : '') + '<label>Observações internas</label><input id="smf-obs" value="' + esc(m.obs) + '">' +
+      (x.pode ? '<button class="btn" id="smf-ok">' + (novo ? 'Cadastrar material' : 'Salvar') + '</button>' : '') + '<div id="smf-msg"></div></div>' +
+      (novo ? '' : '<div class="card"><h3>Versões</h3>' + haTab(['Versão', 'Atualizado', 'Responsável', 'Nota', ''], [{ versao: m.versao, em: m.atualizado, por: m.responsavel, nota: 'Versão atual', link: m.link }].concat(m.versoes.slice().reverse()).map(function (v) {
+        return '<tr><td>v' + esc(v.versao) + '</td><td><small>' + esc(v.em) + '</small></td><td><small>' + esc(v.por) + '</small></td><td><small>' + esc(v.nota || '') + '</small></td><td>' + (v.link ? '<a class="btn pq claro" target="_blank" href="' + esc(v.link) + '">Abrir</a>' : '') + '</td></tr>'; }), '') + '</div>');
+    $('smf-volta').onclick = sviMtLista;
+    if ($('smf-ok')) $('smf-ok').onclick = function () {
+      var bt = this, dd = { id: novo ? '' : m.id, titulo: $('smf-tit').value, tipo: $('smf-tipo').value, responsavel: $('smf-resp').value, link: $('smf-link').value, descricao: $('smf-desc').value, pessoais: $('smf-pess').checked, obs: $('smf-obs').value,
+        notaVersao: $('smf-nota') ? $('smf-nota').value : '', situacao: $('smf-sit') ? $('smf-sit').value : 'Ativo',
+        especialidades: [].slice.call(document.querySelectorAll('.smf-esp:checked')).map(function (c) { return c.value; }), pessoas: [].slice.call(document.querySelectorAll('.smf-pes:checked')).map(function (c) { return c.value; }) };
+      var env = function () { bt.disabled = true; vozChamar('sviMatSalvar', [dd], function (r) { bt.disabled = false; if (!r.ok) { $('smf-msg').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } vozMateriais(); }); };
+      if ($('smf-arq').files[0]) haArq($('smf-arq')).then(function (a) { if (a) dd.arquivo = { nome: a.nome, tipo: a.tipo, b64: a.b64 }; env(); }, function (e) { $('smf-msg').innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; }); else env();
+    };
+  }
+
+   
+  var SVIFL = { r: null, f: 'Aguardando' };
+  function sviFilaTela() {
+    $('voz-corpo').innerHTML = '<p class="carregando">Carregando a fila...</p>';
+    vozChamar('sviFilaAbrir', [], function (r) { if (!r.ok) { $('voz-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } SVIFL.r = r; sviFilaDesenhar(); });
+  }
+  function sviFilaDesenhar() {
+    var r = SVIFL.r, ps = r.perguntas, f = SVIFL.f, l = ps.filter(function (q) { return f === 'Todas' || q.situacao === f; }), pend = r.cadastros.filter(function (c) { return c.situacao === 'Aguardando validação'; });
+    var cont = function (s) { return ps.filter(function (q) { return q.situacao === s; }).length; };
+    $('voz-corpo').innerHTML = '<div class="card"><h2>Perguntas do público · fila interna</h2><p style="font-size:13px">A pessoa vê só a própria pergunta e a resposta final. Situação de trabalho, encaminhamento e observações internas ficam só com a equipe. Limite atual: ' + r.limite + ' perguntas por pessoa.</p>' +
+      '<div class="nums">' + ['Aguardando', 'Em análise', 'Respondida', 'Cancelada'].map(function (s) { return '<div class="num" style="cursor:pointer" data-sff="' + s + '"><b>' + cont(s) + '</b><span>' + s + '</span></div>'; }).join('') + '<div class="num" style="cursor:pointer" data-sff="Todas"><b>' + ps.length + '</b><span>todas</span></div></div>' +
+      haTab(['Pergunta', 'Quem', 'Assunto', 'Recebida', 'Situação', 'Com quem', ''], l.map(function (q) {
+        return '<tr><td><b>' + esc(q.id) + '</b><br><small>' + esc(q.pergunta.slice(0, 160)) + (q.pergunta.length > 160 ? '…' : '') + '</small></td><td><small>' + esc(q.nome || '—') + '<br>' + esc(q.validacao) + '</small></td><td><small>' + esc(q.tema) + '</small></td><td><small>' + esc(q.criada) + '</small></td>' +
+          '<td><span class="selo ' + (q.situacao === 'Respondida' ? 'ok' : q.situacao === 'Aguardando' ? 'alerta' : '') + '">' + esc(q.situacao) + '</span></td><td><small>' + esc(q.encaminhada || '—') + '</small></td><td><button class="btn pq" data-sfq="' + esc(q.id) + '">Atender</button></td></tr>'; }), 'Nada nesta lista.') + '</div>' +
+      (r.eu.equipe ? '<div class="card"><h3>Cadastros para validar (' + pend.length + ')</h3><p style="font-size:12px">Pessoas sem relato que pediram para perguntar ao JusArmy. Confira se estiveram nos shows antes de validar.</p>' +
+        (pend.length ? haTab(['Pessoa', 'Contato', 'Como participou', ''], pend.map(function (c) { return '<tr><td><b>' + esc(c.nome) + '</b><br><small>' + esc(c.criado) + '</small></td><td><small>' + esc(c.email) + '<br>' + esc(c.zap) + ' · ' + esc(c.cidade) + '</small></td><td><small>' + esc(c.como) + '</small></td>' +
+          '<td><button class="btn pq" data-sfv="Validado|' + esc(c.email) + '">Validar</button> <button class="btn pq claro" data-sfv="Não validado|' + esc(c.email) + '">Não validar</button></td></tr>'; }), '') : '<p class="vazio">Nenhum cadastro pendente.</p>') + '</div>' : '');
+    document.querySelectorAll('[data-sff]').forEach(function (b) { b.onclick = function () { SVIFL.f = b.getAttribute('data-sff'); sviFilaDesenhar(); }; });
+    document.querySelectorAll('[data-sfv]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-sfv').split('|'); b.disabled = true; vozChamar('sviFilaValidar', [k[1], k[0]], function (x) { if (!x.ok) { b.disabled = false; return alert(x.erro); } sviFilaTela(); }); }; });
+    document.querySelectorAll('[data-sfq]').forEach(function (b) { b.onclick = function () {
+      var q = ps.filter(function (x) { return x.id === b.getAttribute('data-sfq'); })[0];
+      vozModal('<h2>' + esc(q.id) + ' · ' + esc(q.tema) + '</h2><p><small>' + esc(q.nome || '') + (q.email ? ' · ' + esc(q.email) : '') + ' · ' + esc(q.criada) + ' · ' + esc(q.validacao) + '</small></p><p style="white-space:pre-wrap;background:#faf6fb;padding:10px;border-radius:10px">' + esc(q.pergunta) + '</p>' +
+        '<label>Situação</label><select id="sfq-sit">' + haOpc(['Aguardando', 'Em análise', 'Respondida', 'Cancelada'], q.situacao) + '</select>' +
+        '<label>Resposta para a pessoa (só aparece para ela quando a situação for "Respondida")</label><textarea id="sfq-resp" rows="6">' + esc(q.resposta) + '</textarea>' +
+        (r.eu.equipe ? '<label>Encaminhar para especialista</label><select id="sfq-enc"><option value="">Ninguém</option>' + r.especialistas.map(function (s) { return '<option value="' + esc(s.email) + '"' + (s.email === q.encaminhada ? ' selected' : '') + '>' + esc(s.nome + ' · ' + s.area) + '</option>'; }).join('') + '</select>' +
+          '<label>Notas internas da equipe (nunca aparecem para o público)</label><textarea id="sfq-obs" rows="3">' + esc(q.obs) + '</textarea>' : '') + '<button class="btn" id="sfq-ok" style="margin-top:10px">Salvar</button>');
+      $('sfq-ok').onclick = function () { var bt = this, d = { id: q.id, resposta: $('sfq-resp').value, situacao: $('sfq-sit').value }; if ($('sfq-enc')) { d.encaminhada = $('sfq-enc').value; d.obs = $('sfq-obs').value; }
+        bt.disabled = true; vozChamar('sviFilaResponder', [d], function (x) { bt.disabled = false; if (!x.ok) return aviso($('vz-msg'), 'erro', x.erro); $('modal').style.display = 'none'; sviFilaTela(); }); };
+    }; });
+  }
+  var _vozAbasFila = vozAbas;
+  vozAbas = function () { var l = _vozAbasFila(), d = VOZX.d; if (d.equipe && d.perm && d.perm.perguntas >= 1) { var i = l.findIndex(function (a) { return a[0] === 'acessos'; }); l.splice(i >= 0 ? i : l.length, 0, ['fila', 'Perguntas do público']); } return l; };
 </script>
 <script>
    
@@ -6604,7 +6832,7 @@
     var l = MODULOS.filter(function (m) { return m.categoria === cat && m.area; }).map(function (m) { return m.id; });
     var ordem = cat === 'Setores transversais' ? MV_ORDEM_SET : MV_ORDEM_PROJ;
     var fixos = ordem.filter(function (id) { return l.indexOf(id) >= 0; });
-    var resto = l.filter(function (id) { return fixos.indexOf(id) < 0; }).sort(function (a, b) { var za = a === 'jus-voz', zb = b === 'jus-voz'; if (za !== zb) return za ? 1 : -1; return mvInfo(a).curto.localeCompare(mvInfo(b).curto, 'pt'); });
+    var resto = l.filter(function (id) { return fixos.indexOf(id) < 0 && id !== 'jus-voz'; }).sort(function (a, b) { var za = a === 'jus-voz', zb = b === 'jus-voz'; if (za !== zb) return za ? 1 : -1; return mvInfo(a).curto.localeCompare(mvInfo(b).curto, 'pt'); });
     return fixos.concat(resto);
   }
   function mvTem(id) { return !!(S.dados && S.dados.areas.indexOf(id) >= 0); }
