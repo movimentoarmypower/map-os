@@ -9029,6 +9029,7 @@
     var l = [];
     if (d.coord) l.push(['rel', 'Visão geral']);
     l.push(['projetos', 'Projetos']);
+    if (area === 'f-eventos') l.push(['vip', 'Lista VIP (site)']);
     l.push(['oport', 'Espaço público e comunicação']);
     l.push(['eventos', 'Eventos e pautas']);
     l.push(['equipe', 'Equipe e demandas']);
@@ -9048,6 +9049,7 @@
     var el = 'fr-corpo';
     if (atual === 'rel') return frRel(area, el);
     if (atual === 'projetos') return fpjTelaProjetos(area, el);
+    if (atual === 'vip') return vipTela(el);
     if (atual === 'oport') return fpjEspacoPublico(area, el);
     if (atual === 'eventos') return frEventos(area, el, FR.sub || 'eventos');
     if (atual === 'equipe') { EQ.aba = ''; return eqdTela(area, el); }
@@ -9064,8 +9066,8 @@
   function eaFrDesenhar() {
     var d = FR.d, area = d.frente.id, l = [];
     if (d.coord) l.push(['rel', 'Visão geral']);
-    l.push(['projetos', 'Projetos']);
     l.push(['portal', 'Portal Empreende Army']);
+    l.push(['projetos', 'Projetos']);
     l.push(['oport', 'Espaço público e comunicação']);
     l.push(['eventos', 'Eventos e pautas']);
     l.push(['equipe', 'Equipe e demandas']);
@@ -9111,10 +9113,12 @@
           '<h2 style="margin-top:14px">Pedidos aos programas em ' + new Date().getFullYear() + '</h2>' + haTab(['Programa ou análise', 'Aguardando resposta', 'Total no ano'],
             Object.keys(nomes).filter(function (k) { return (x.pedidos || {})[k]; }).map(function (k) { return '<tr><td><b>' + esc(nomes[k]) + '</b></td><td>' + eaPedN(x, k, 'abertos') + '</td><td>' + eaPedN(x, k, 'total') + '</td></tr>'; }), 'Nenhum pedido no portal neste ano ainda.');
       }
-      h += '<h2 style="margin-top:18px">Assinaturas e pagamentos</h2><p style="font-size:13px;color:var(--texto-suave)">Os pagamentos do Mercado Pago entram aqui e liberam o acesso ao portal sozinhos, de hora em hora.</p><div id="ea-gest"></div>';
+      h += '<h2 style="margin-top:18px">Assinaturas e pagamentos</h2><p style="font-size:13px;color:var(--texto-suave)">Os pagamentos do Mercado Pago entram aqui e liberam o acesso ao portal sozinhos, de hora em hora.</p><div id="ea-gest"></div>' +
+        '<h2 style="margin-top:22px">Parceiros PTD (cadastros do site)</h2><div id="ea-ptd"></div>';
       $(el).innerHTML = h;
       if (['membros', 'pagamentos'].indexOf(EA.gaba) < 0) EA.gaba = 'membros';
       eaGestaoTela('ea-gest');
+      if (typeof ptdTela === 'function') ptdTela('ea-ptd');
     });
   }
   
