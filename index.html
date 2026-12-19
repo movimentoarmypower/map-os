@@ -5214,6 +5214,8 @@
     l.push(['conversas', 'Conversas' + (d.naoLidas ? ' (' + d.naoLidas + ')' : '')]);
     l.push(['plano', 'Planejamento anual']);
     if (d.frente.id === 'f-ea') l.push(['clube', 'Clube EA']);
+    if (d.frente.id === 'f-ea') l.push(['ptd', 'Parceiros PTD']);
+    if (d.frente.id === 'f-eventos') l.push(['vip', 'Lista VIP']);
     l.push(['equipe', 'Equipe e demandas']);
     l.push(['semana', 'Minha semana']);
     l.push(['mural', 'Mural da equipe']);
@@ -5239,6 +5241,8 @@
     if (atual === 'conversas') return cvTela(area, el);
     if (atual === 'plano') return plNaFrente(area, el);
     if (atual === 'clube') { EA.gaba = EA.gaba || 'membros'; return eaGestaoTela(el); }
+    if (atual === 'ptd') return ptdTela(el);
+    if (atual === 'vip') return vipTela(el);
     if (atual === 'equipe') { EQ.aba = ''; return eqdTela(area, el); }
     if (atual === 'semana') return frSemana(area, el);
     if (atual === 'mural') return frMural(area, d.frente.nome, el);
@@ -5416,6 +5420,132 @@
       if (r.semCoordenacao.length) h += '<div class="msg erro">Sem coordenação cadastrada no Catálogo: ' + r.semCoordenacao.map(esc).join(', ') + '</div>';
       $(el).innerHTML = h;
     });
+  }
+
+   
+  var PTD = { f: '', q: '' }, VIP = { ev: '', uf: '', q: '' };
+  function pvOpc(l, v) { return l.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+  function pvZap(n) { var d = String(n || '').replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d; }
+  function ptdTela(el, msg) {
+    $(el).innerHTML = '<p class="carregando">Carregando os cadastros de parceiros...</p>';
+    chamar('ptdLista', [S.email, S.token], function (r) {
+      if (!r.ok) { $(el).innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      PTD.d = r;
+      var cont = {}; r.lista.forEach(function (p) { cont[p.situacao] = (cont[p.situacao] || 0) + 1; });
+      var h = '<div class="card secao"><p style="margin:0">Cadastros feitos no site pelo botão <b>Quero ser parceiro</b> (Permission To Dance). Entre em contato, registre o andamento e, quando a parceria for aprovada, a pessoa ganha matrícula de acordo com o tipo de parceria.</p>' +
+        (r.planilha ? '<p style="margin:8px 0 0"><a target="_blank" href="' + esc(r.planilha) + '">Abrir a planilha dos cadastros</a></p>' : '') + '</div><div id="ptd-msg"></div>';
+      if (r.semPlanilha) h += '<p class="vazio">Ainda não chegou nenhum cadastro pelo site.</p>';
+      h += '<div class="botoes" style="flex-wrap:wrap">' + ['Todos'].concat(r.situacoes).map(function (s) {
+        var n = s === 'Todos' ? r.lista.length : (cont[s] || 0), on = (PTD.f || 'Todos') === s;
+        return '<button class="btn pq' + (on ? '' : ' claro') + '" data-ptdf="' + esc(s) + '">' + esc(s) + ' (' + n + ')</button>';
+      }).join('') + '</div><input type="text" id="ptd-q" placeholder="Buscar por nome, e-mail, cidade ou área" value="' + esc(PTD.q) + '" style="margin:8px 0 12px">';
+      h += '<div id="ptd-lista"></div>';
+      $(el).innerHTML = h;
+      if (msg) aviso($('ptd-msg'), msg[0], msg[1]);
+      document.querySelectorAll('[data-ptdf]').forEach(function (b) { b.onclick = function () { PTD.f = b.getAttribute('data-ptdf'); ptdTela(el); }; });
+      $('ptd-q').oninput = function () { PTD.q = this.value; ptdPintar(el); };
+      ptdPintar(el);
+    });
+  }
+  function ptdPintar(el) {
+    var r = PTD.d, q = PTD.q.trim().toLowerCase();
+    var l = r.lista.filter(function (p) {
+      if (PTD.f && PTD.f !== 'Todos' && p.situacao !== PTD.f) return false;
+      return !q || [p.nome, p.empresa, p.email, p.cidade, p.estado, p.area].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    $('ptd-lista').innerHTML = l.length ? l.map(function (p) {
+      var ok = p.situacao === 'Aprovado – parceiro credenciado', zap = pvZap(p.whatsapp);
+      var tab = [p.tabelaArq ? '<a target="_blank" href="' + esc(p.tabelaArq) + '">tabela (arquivo)</a>' : '', p.tabelaLink ? '<a target="_blank" href="' + esc(p.tabelaLink) + '">tabela (link)</a>' : ''].filter(Boolean).join(' · ') || '<span class="selo alerta">sem tabela de preços</span>';
+      return '<div class="pend"><b>' + esc(p.nome) + '</b>' + (p.empresa ? ' · ' + esc(p.empresa) : '') + ' <span class="selo' + (ok ? ' ok' : p.situacao === 'Não aprovado' ? '' : ' alerta') + '">' + esc(p.situacao) + '</span> <span class="selo">' + esc(p.area) + '</span>' +
+        '<p class="vazio" style="padding:0;margin:6px 0">' + [esc(p.id), esc(p.data), esc([p.cidade, p.estado].filter(Boolean).join(' / '))].filter(Boolean).join(' · ') + '</p>' +
+        '<p style="margin:6px 0"><a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' + (zap ? ' · <a target="_blank" href="' + esc(zap) + '">WhatsApp ' + esc(p.whatsapp) + '</a>' : '') +
+        (p.portfolio ? ' · ' + (/^https?:\/\//.test(p.portfolio) ? '<a target="_blank" href="' + esc(p.portfolio) + '">portfólio</a>' : 'Portfólio: ' + esc(p.portfolio)) : '') + '</p>' +
+        '<p style="margin:6px 0;white-space:pre-wrap"><b>Serviços:</b> ' + esc(p.servicos) + '</p>' + (p.valores ? '<p style="margin:6px 0;white-space:pre-wrap"><b>Valores:</b> ' + esc(p.valores) + '</p>' : '') +
+        '<p style="margin:6px 0">' + tab + '</p>' +
+        (ok ? '<p style="margin:6px 0"><b>Parceria:</b> ' + esc(p.tipo) + ' · aprovada por ' + esc(p.aprovadoPor) + ' em ' + esc(p.aprovadoEm) + ' · <b>Matrícula:</b> ' + esc(p.matricula || '—') + '</p>' : '') +
+        (p.acompanhamento ? '<details><summary>Andamento</summary><p style="white-space:pre-wrap;margin:6px 0">' + esc(p.acompanhamento) + '</p></details>' : '') +
+        (ok ? '' : '<button class="btn pq claro" data-ptded="' + p.linha + '">Registrar andamento</button><div id="ptd-f-' + p.linha + '"></div>') + '</div>';
+    }).join('') : '<p class="vazio">Nenhum cadastro neste filtro.</p>';
+    document.querySelectorAll('[data-ptded]').forEach(function (b) { b.onclick = function () { ptdForm(el, Number(b.getAttribute('data-ptded'))); }; });
+  }
+  function ptdForm(el, linha) {
+    var r = PTD.d, p = r.lista.filter(function (x) { return x.linha === linha; })[0], box = $('ptd-f-' + linha);
+    var sits = r.coord ? r.situacoes : r.situacoes.filter(function (s) { return s !== 'Aprovado – parceiro credenciado'; });
+    box.innerHTML = '<div class="card secao" style="margin-top:8px"><div class="duas"><div><label>Situação</label><select id="ptd-sit-' + linha + '">' + pvOpc(sits, p.situacao) + '</select>' +
+      '<div id="ptd-tp-' + linha + '" style="display:none"><label>Tipo de parceria (define a matrícula)</label><select id="ptd-tipo-' + linha + '">' + pvOpc(r.tipos, r.tipos[0]) + '</select></div></div>' +
+      '<div><label>O que foi feito (contato, retorno, pendência)</label><textarea id="ptd-nota-' + linha + '" maxlength="500" style="min-height:80px"></textarea></div></div>' +
+      (r.coord ? '' : '<p class="vazio">A aprovação da parceria é da coordenação do Empreende Army ou da Gestão Geral.</p>') +
+      '<div id="ptd-e-' + linha + '"></div><div class="botoes"><button class="btn" id="ptd-ok-' + linha + '">Salvar</button> <button class="btn claro" id="ptd-x-' + linha + '">Cancelar</button></div></div>';
+    var sel = $('ptd-sit-' + linha), tp = $('ptd-tp-' + linha);
+    var ver = function () { tp.style.display = sel.value === 'Aprovado – parceiro credenciado' ? '' : 'none'; }; sel.onchange = ver; ver();
+    $('ptd-x-' + linha).onclick = function () { box.innerHTML = ''; };
+    $('ptd-ok-' + linha).onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'Salvando...';
+      if (sel.value === 'Aprovado – parceiro credenciado' && !confirm('Aprovar a parceria de ' + p.nome + ' como "' + $('ptd-tipo-' + linha).value + '"? A pessoa vai receber matrícula no MAP.')) { b.disabled = false; b.textContent = 'Salvar'; return; }
+      chamar('ptdAtualizar', [S.email, S.token, { linha: linha, id: p.id, situacao: sel.value, nota: $('ptd-nota-' + linha).value, tipo: $('ptd-tipo-' + linha).value }], function (x) {
+        if (!x.ok) { b.disabled = false; b.textContent = 'Salvar'; aviso($('ptd-e-' + linha), x.erro, 'erro'); return; }
+        ptdTela(el, [x.msg, 'ok']);
+      });
+    };
+  }
+
+  function vipTela(el) {
+    $(el).innerHTML = '<p class="carregando">Carregando a Lista VIP...</p>';
+    chamar('vipLista', [S.email, S.token], function (r) {
+      if (!r.ok) { $(el).innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      VIP.d = r;
+      var evs = Object.keys(r.eventos).sort(function (a, b) { return r.eventos[b] - r.eventos[a]; });
+      var ufs = r.lista.map(function (p) { return p.estado; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort();
+      var cid = Object.keys(r.cidades).sort(function (a, b) { return r.cidades[b] - r.cidades[a]; }).slice(0, 12);
+      var h = '<div class="card secao"><p style="margin:0">Pré-reservas feitas no site (<b>Quero na minha cidade</b>). Quem está aqui <b>não ganha matrícula</b>: os contatos servem para newsletter e avisos dos eventos que cada pessoa escolheu.</p>' +
+        (r.planilha ? '<p style="margin:8px 0 0"><a target="_blank" href="' + esc(r.planilha) + '">Abrir a planilha da Lista VIP</a></p>' : '') + '</div>' +
+        '<p><b>' + r.lista.length + '</b> pessoa(s) na lista.</p>' +
+        '<h2>Por evento</h2><div class="botoes" style="flex-wrap:wrap">' + ['Todos'].concat(evs).map(function (e) {
+          var on = (VIP.ev || 'Todos') === e;
+          return '<button class="btn pq' + (on ? '' : ' claro') + '" data-vipev="' + esc(e) + '">' + esc(e) + ' (' + (e === 'Todos' ? r.lista.length : r.eventos[e]) + ')</button>';
+        }).join('') + '</div>' +
+        (cid.length ? '<p class="vazio" style="padding:0">Cidades com mais pessoas: ' + cid.map(function (c) { return esc(c) + ' (' + r.cidades[c] + ')'; }).join(' · ') + '</p>' : '') +
+        '<div class="duas"><div><label>Estado</label><select id="vip-uf"><option value="">Todos</option>' + pvOpc(ufs, VIP.uf) + '</select></div>' +
+        '<div><label>Buscar</label><input type="text" id="vip-q" placeholder="Nome, e-mail ou cidade" value="' + esc(VIP.q) + '"></div></div>' +
+        '<div class="botoes"><button class="btn pq" id="vip-copiar">Copiar e-mails deste filtro</button> <button class="btn pq claro" id="vip-csv">Baixar planilha (CSV) deste filtro</button></div><div id="vip-msg"></div><div id="vip-lista"></div>';
+      $(el).innerHTML = h;
+      document.querySelectorAll('[data-vipev]').forEach(function (b) { b.onclick = function () { var e = b.getAttribute('data-vipev'); VIP.ev = e === 'Todos' ? '' : e; vipTela(el); }; });
+      $('vip-uf').onchange = function () { VIP.uf = this.value; vipPintar(); };
+      $('vip-q').oninput = function () { VIP.q = this.value; vipPintar(); };
+      $('vip-copiar').onclick = function () {
+        var l = vipFiltrados().filter(function (p) { return /^sim/i.test(p.autorizou); }).map(function (p) { return p.email; });
+        var t = l.join(', ');
+        var ok = function () { aviso($('vip-msg'), l.length + ' e-mail(s) copiado(s). Use em cópia oculta (Cco) no envio.', 'ok'); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, function () { prompt('Copie os e-mails:', t); }); else prompt('Copie os e-mails:', t);
+      };
+      $('vip-csv').onclick = function () {
+        var l = vipFiltrados(), q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var csv = [['Nome', 'E-mail', 'WhatsApp', 'Cidade', 'Estado', 'País', 'Faixa etária', 'Eventos', 'Autorizou novidades', 'Desde']].concat(l.map(function (p) {
+          return [p.nome, p.email, p.whatsapp, p.cidade, p.estado, p.pais, p.faixa, p.eventos.join('; '), p.autorizou, p.desde];
+        })).map(function (r) { return r.map(q).join(';'); }).join('\r\n');
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = 'lista-vip' + (VIP.ev ? '-' + VIP.ev.replace(/\W+/g, '-').toLowerCase() : '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      };
+      vipPintar();
+    });
+  }
+  function vipFiltrados() {
+    var q = VIP.q.trim().toLowerCase();
+    return VIP.d.lista.filter(function (p) {
+      if (VIP.ev && p.eventos.indexOf(VIP.ev) < 0) return false;
+      if (VIP.uf && p.estado !== VIP.uf) return false;
+      return !q || [p.nome, p.email, p.cidade].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function vipPintar() {
+    var l = vipFiltrados();
+    $('vip-lista').innerHTML = '<p class="vazio" style="padding:0">' + l.length + ' pessoa(s) neste filtro.</p>' + (l.length ? l.slice(0, 300).map(function (p) {
+      var zap = pvZap(p.whatsapp);
+      return '<div class="pend"><b>' + esc(p.nome) + '</b> <span class="selo">' + esc([p.cidade, p.estado].filter(Boolean).join(' / ')) + '</span>' + (p.faixa ? ' <span class="selo">' + esc(p.faixa) + '</span>' : '') +
+        (/^sim/i.test(p.autorizou) ? '' : ' <span class="selo alerta">não autorizou novidades</span>') +
+        '<p style="margin:6px 0"><a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' + (zap ? ' · <a target="_blank" href="' + esc(zap) + '">WhatsApp</a>' : '') + '</p>' +
+        '<p class="vazio" style="padding:0">Eventos: ' + esc(p.eventos.join(', ')) + ' · desde ' + esc(p.desde) + '</p></div>';
+    }).join('') + (l.length > 300 ? '<p class="vazio">Mostrando 300. Use os filtros ou baixe a planilha para ver todos.</p>' : '') : '');
   }
 </script>
 <style>
