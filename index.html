@@ -9735,7 +9735,7 @@
     if (sel.num) $('pu-lista-' + area).innerHTML = puLista(area, sel.num);
     box.querySelectorAll('[data-pu-p]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-p'); sel.p = sel.p === k ? '' : k; puDesenhar(area, box, modo); }; });
     box.querySelectorAll('[data-pu-sem]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-sem'); sel.sem = sel.sem === k ? '' : k; puDesenhar(area, box, modo); }; });
-    var at = box.querySelector('[data-pu-atual]'); if (at) at.onclick = function () { pulsoTela(area, box.parentNode, 'topo', true); };
+    var at = box.querySelector('[data-pu-atual]'); if (at) at.onclick = function () { if (box.parentNode && box.parentNode.classList.contains('pu-fixo')) { box.innerHTML = '<p class="carregando">Montando a visão geral de novo...</p>'; return puCarregar(area, true); } pulsoTela(area, box.parentNode, 'topo', true); };
     var ta = box.querySelector('[data-pu-todosal]'); if (ta) ta.onclick = function () { sel.todosAl = true; puDesenhar(area, box, modo); };
     var eq = box.querySelector('[data-pu-eq]'); if (eq) eq.onclick = function () { puIrEquipe(area); };
     var hb = box.querySelector('[data-pu-hist]'); if (hb) hb.onclick = function () { puHistorico(area, hb.getAttribute('data-pu-hist')); };
@@ -9786,9 +9786,10 @@
     setTimeout(function () { var b = document.querySelector('[data-pu-irdem]'); if (b) b.onclick = function () { puIrEquipe(area, k === 'faltas' ? 'faltas' : 'demandas'); }; }, 0);
     return '<div class="pu-lista">' + it + ir + '</div>';
   }
-  function puPodeEquipe(area) { return area === 'rh-sam' || (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area); }
+  function puPodeEquipe(area) { return area === 'rh-sam' || area === 'porta-jod' || (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area); }
   function puIrEquipe(area, aba) {
     if (area === 'rh-sam' && typeof mvrhIr === 'function') { EQ.aba = aba || 'equipe'; return mvrhIr('equipe'); }
+    if (area === 'porta-jod') { var bq = document.querySelector('[data-arab="equipe"]'); if (bq) { EQ.aba = aba || 'equipe'; bq.click(); var sq = $('sec-equipe'); if (sq) sq.scrollIntoView(); } return; }
     if (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area) { FR.aba[area] = 'equipe'; EQ.aba = aba || 'equipe'; frDesenhar(); var x = $('fr-corpo'); if (x) x.scrollIntoView(); }
   }
 
@@ -9803,7 +9804,56 @@
   // RH e SAM: no Início do RH.
   if (typeof mvrhInicio === 'function') { var puRhBase = mvrhInicio; mvrhInicio = function () { puRhBase.apply(this, arguments); if (typeof MVRH !== 'undefined' && MVRH.sec !== 'inicio') return; puArea('rh-sam'); setTimeout(function () { pulsoTela('rh-sam', 'mvrh-corpo', 'topo'); }, 0); }; }
   // Porta JOD e demais setores da tela de área.
-  if (typeof telaArea === 'function') { var puAreaBase = telaArea; window.telaArea = telaArea = function (area) { puArea(area); var r = puAreaBase.apply(this, arguments); if (area !== 'rh-sam') setTimeout(function () { pulsoTela(area, 'conteudo', 'topo'); }, 50); return r; }; }
+  if (typeof telaArea === 'function') { var puAreaBase = telaArea; window.telaArea = telaArea = function (area) { puArea(area); return puAreaBase.apply(this, arguments); }; }
+  // Setores (Porta JOD, Financeiro, Administrativo, Comunicação, Jurídico, Comercial): a visão geral fica fixa no alto da tela,
+  // abaixo do título, e volta sozinha se a tela for redesenhada (antes aparecia e sumia quando a área terminava de carregar).
+  var PU_SETORES = { 'porta-jod': 1, 'financeiro': 1, 'f-administrativo': 1, 'f-marketing-comunicacao': 1, 'f-juridico': 1, 'f-comercial': 1 };
+  PULSO.fixo = ''; PULSO.carga = {};
+  function puCarregar(area, forcar) {
+    if (PULSO.carga[area]) return;
+    PULSO.carga[area] = true;
+    chamar('pulsoArea', [S.email, S.token, area, !!forcar], function (r) {
+      PULSO.carga[area] = false;
+      var w = $('conteudo') && $('conteudo').querySelector('.pu-fixo[data-area="' + area + '"] .pu-box');
+      if (!r || !r.ok) { if (w) { if (r && r.semAcesso) w.parentNode.remove(); else w.innerHTML = '<div class="msg erro">' + esc((r && r.erro) || 'Não foi possível montar a visão geral.') + '</div>'; } return; }
+      PULSO.d[area] = r; PULSO.sel[area] = PULSO.sel[area] || {};
+      if (w) puDesenhar(area, w, 'topo');
+    });
+  }
+  function puColocarFixo() {
+    var area = PULSO.fixo, c = $('conteudo'); if (!area || !c) return;
+    if (c.querySelector('.pu-fixo[data-area="' + area + '"]')) return;
+    if (!c.querySelector('h1') && !c.querySelector('.mv-banner')) return; // a tela ainda está carregando
+    var w = document.createElement('div'); w.className = 'pu-fixo'; w.setAttribute('data-area', area); w.style.margin = '0 0 18px';
+    w.innerHTML = '<div class="pu-box card"></div>';
+    var kids = [].slice.call(c.children), ref = null, i = -1;
+    kids.forEach(function (k, n) { if (i < 0 && (k.tagName === 'H1' || k.querySelector('h1') || k.classList.contains('mv-banner'))) i = n; });
+    if (i >= 0) { ref = kids[i + 1] || null; while (ref && (ref.classList.contains('sub-tit') || (ref.classList.contains('botoes') && ref.id !== 'area-abas'))) ref = ref.nextElementSibling; }
+    else ref = c.firstElementChild;
+    c.insertBefore(w, ref);
+    var box = w.querySelector('.pu-box');
+    if (PULSO.d[area]) puDesenhar(area, box, 'topo');
+    else { box.innerHTML = '<div class="pu-topo"><div><h2 style="margin:0">Visão geral</h2><p class="pu-mini">Carregando quem está online, a semana da equipe e os alertas...</p></div>' + puRelogio('') + '</div>'; puCarregar(area); }
+  }
+  function puFixar(area) {
+    PULSO.fixo = area;
+    if (PULSO.obs) { PULSO.obs.disconnect(); PULSO.obs = null; }
+    if (!area || !$('conteudo')) return;
+    PULSO.obs = new MutationObserver(function () { clearTimeout(PULSO.obsT); PULSO.obsT = setTimeout(puColocarFixo, 120); });
+    PULSO.obs.observe($('conteudo'), { childList: true });
+    puColocarFixo();
+  }
+  if (typeof window.ir === 'function') {
+    var puIrBase = window.ir;
+    window.ir = ir = function (v) {
+      var a = typeof v === 'string' && v.indexOf('area:') === 0 ? v.slice(5) : '';
+      puFixar('');
+      if (a) puArea(a);
+      var r = puIrBase.apply(this, arguments);
+      if (PU_SETORES[a]) puFixar(a);
+      return r;
+    };
+  }
   if (typeof telaHA === 'function') { var puTelaHaBase = telaHA; telaHA = function () { puArea('health-army'); return puTelaHaBase.apply(this, arguments); }; }
   if (typeof telaSOS === 'function') { var puTelaSosBase = telaSOS; telaSOS = function () { puArea('sos-armys'); return puTelaSosBase.apply(this, arguments); }; }
   // Equipe e demandas: "Minha semana" é lida só quando a aba é aberta (a tela abre bem mais rápido).
