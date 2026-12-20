@@ -9889,7 +9889,201 @@
       box.innerHTML = h; puRelogioTick();
     });
   }
-</script><footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
+</script><style>
+  .cad-busca{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.cad-busca input,.cad-busca select{max-width:280px}
+  .cad-tab td{vertical-align:top}.cad-tab tr.inativo td{opacity:.55}
+  .cad-form{background:#faf6fb;border:1px solid var(--borda);border-radius:14px;padding:14px;margin:0 0 14px}
+  .cad-form .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cad-form label{margin-top:6px}
+  @media(max-width:760px){.cad-form .g2{grid-template-columns:1fr}}
+  .cad-at{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .cad-at button{text-align:left;padding:12px;border-radius:12px;border:1px solid var(--borda);background:#fff;cursor:pointer;font:inherit}
+  .cad-at button b{display:block;color:var(--roxo-escuro)}.cad-at button small{color:var(--texto-suave)}
+</style>
+<script>
+  /* ===== Cadastros da Gestão · v1.0 20/12/2026 =====
+     Projetos do Catálogo e acessos ao MAP OS num lugar só, sem abrir planilhas. Só a Gestão Geral. */
+  var CAD = { aba: 'projetos', p: null, a: null, fp: '', qp: '', sp: 'ativos', qa: '', sa: 'Ativo', ed: null };
+  function cadTela() {
+    var c = $('conteudo');
+    var abas = [['projetos', 'Projetos das frentes e setores'], ['acessos', 'Acessos ao MAP OS'], ['equipes', 'Equipes de cada área']];
+    c.innerHTML = '<h1>Cadastros da Gestão</h1><p class="sub-tit">Inclua, edite, ative e desative projetos e acessos aqui mesmo, sem abrir planilhas. Nada é apagado e cada mudança fica registrada.</p>' +
+      '<div class="botoes">' + abas.map(function (a) { return '<button class="btn pq ' + (a[0] === CAD.aba ? '' : 'claro') + '" data-cada="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div id="cad-msg"></div><div id="cad-corpo" class="card"></div>';
+    c.querySelectorAll('[data-cada]').forEach(function (b) { b.onclick = function () { CAD.aba = b.getAttribute('data-cada'); CAD.ed = null; cadTela(); }; });
+    if (CAD.aba === 'projetos') return cadProjetos();
+    if (CAD.aba === 'acessos') return cadAcessos();
+    return cadEquipes();
+  }
+  function cadAviso(tipo, txt) { var m = $('cad-msg'); if (m) { m.innerHTML = '<div class="msg ' + tipo + '">' + esc(txt) + '</div>'; setTimeout(function () { if (m) m.innerHTML = ''; }, 6000); } }
+  function cadOpts(l, sel) { return l.map(function (x) { return '<option' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+
+  /* ----- Projetos ----- */
+  function cadProjetos(recarregar) {
+    var el = $('cad-corpo');
+    if (!CAD.p || recarregar) {
+      el.innerHTML = '<p class="carregando">Lendo os projetos...</p>';
+      return chamar('cadProjetos', [S.email, S.token], function (r) { if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } CAD.p = r; cadProjetos(); });
+    }
+    var d = CAD.p, q = (CAD.qp || '').toLowerCase();
+    var l = d.lista.filter(function (p) {
+      var at = !/inativ/i.test(p.status);
+      return (!CAD.fp || p.frente === CAD.fp) && (CAD.sp === 'todos' || (CAD.sp === 'ativos' ? at : !at)) && (!q || (p.projeto + ' ' + p.coord + ' ' + p.descricao).toLowerCase().indexOf(q) >= 0);
+    });
+    var h = '<div class="cad-busca"><select id="cad-fp"><option value="">Todas as frentes e setores</option>' + d.frentes.map(function (f) { return '<option' + (f === CAD.fp ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' +
+      '<select id="cad-sp"><option value="ativos"' + (CAD.sp === 'ativos' ? ' selected' : '') + '>Ativos e em andamento</option><option value="inativos"' + (CAD.sp === 'inativos' ? ' selected' : '') + '>Desativados</option><option value="todos"' + (CAD.sp === 'todos' ? ' selected' : '') + '>Todos</option></select>' +
+      '<input type="search" id="cad-qp" placeholder="Buscar projeto ou e-mail" value="' + esc(CAD.qp) + '"><button class="btn pq" id="cad-novo">+ Incluir projeto</button></div>';
+    if (CAD.ed && CAD.ed.tipo === 'p') h += cadFormProjeto(CAD.ed.item);
+    h += '<p class="pu-mini">' + l.length + ' projeto(s). Os projetos ativos aparecem sozinhos no botão Projetos de cada frente, em até 10 minutos.</p>' +
+      '<div class="tab-wrap"><table class="cad-tab"><thead><tr><th>Projeto</th><th>Frente</th><th>Status</th><th>Coordenação</th><th></th></tr></thead><tbody>' +
+      (l.map(function (p) {
+        var at = !/inativ/i.test(p.status);
+        return '<tr class="' + (at ? '' : 'inativo') + '"><td><b>' + esc(p.projeto) + '</b><br><small>' + esc(p.tipo || '') + (p.id ? ' · ' + esc(p.id) : '') + '</small></td><td>' + esc(p.frente) + '</td><td>' + esc(p.status || 'Sem status') + (!at && p.motivo ? '<br><small>' + esc(p.motivo) + '</small>' : '') + '</td><td><small>' + esc(p.coord || '—') + '</small></td>' +
+          '<td style="white-space:nowrap"><button class="btn pq claro" data-cpe="' + p.linha + '">Editar</button> <button class="btn pq ' + (at ? 'claro' : '') + '" data-cps="' + p.linha + '">' + (at ? 'Desativar' : 'Ativar') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="5" class="vazio">Nenhum projeto com esse filtro.</td></tr>') + '</tbody></table></div>';
+    $('cad-corpo').innerHTML = h;
+    $('cad-fp').onchange = function () { CAD.fp = this.value; cadProjetos(); };
+    $('cad-sp').onchange = function () { CAD.sp = this.value; cadProjetos(); };
+    $('cad-qp').oninput = function () { CAD.qp = this.value; clearTimeout(CAD.t); CAD.t = setTimeout(function () { cadProjetos(); var x = $('cad-qp'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 300); };
+    $('cad-novo').onclick = function () { CAD.ed = { tipo: 'p', item: { frente: CAD.fp || '', status: 'Em andamento', tipo: 'Projeto' } }; cadProjetos(); };
+    var acha = function (L) { return d.lista.filter(function (p) { return p.linha === Number(L); })[0]; };
+    $('cad-corpo').querySelectorAll('[data-cpe]').forEach(function (b) { b.onclick = function () { CAD.ed = { tipo: 'p', item: acha(b.getAttribute('data-cpe')) }; cadProjetos(); window.scrollTo(0, 0); }; });
+    $('cad-corpo').querySelectorAll('[data-cps]').forEach(function (b) { b.onclick = function () {
+      var p = acha(b.getAttribute('data-cps')), at = !/inativ/i.test(p.status), motivo = '';
+      if (at) { motivo = prompt('Desativar "' + p.projeto + '". Ele sai do botão Projetos da frente e das páginas públicas. Motivo e quando reativar (opcional):', ''); if (motivo === null) return; }
+      b.disabled = true;
+      chamar('cadProjetoSituacao', [S.email, S.token, p.linha, p.id, p.projeto, !at, motivo || ''], function (r) { if (!r.ok) { b.disabled = false; return cadAviso('erro', r.erro); } cadAviso('ok', '"' + p.projeto + '" ' + (at ? 'desativado' : 'ativado') + '.'); cadProjetos(true); });
+    }; });
+    var f = $('cad-pf'); if (f) cadLigarFormProjeto();
+  }
+  function cadFormProjeto(p) {
+    var d = CAD.p, novo = !p.linha;
+    var campo = function (id, rot, val, tipo) { return '<div><label>' + rot + '</label>' + (tipo === 'area' ? '<textarea id="' + id + '" rows="2">' + esc(val || '') + '</textarea>' : '<input type="text" id="' + id + '" value="' + esc(val || '') + '">') + '</div>'; };
+    return '<div class="cad-form" id="cad-pf"><h2 style="margin:0 0 6px">' + (novo ? 'Incluir projeto' : 'Editar: ' + esc(p.projeto)) + '</h2><div class="g2">' +
+      campo('cpf-nome', 'Nome do projeto *', p.projeto) +
+      '<div><label>Frente ou setor *</label><select id="cpf-frente"><option value="">Escolha</option>' + cadOpts(d.frentes, p.frente) + '</select></div>' +
+      '<div><label>Tipo</label><select id="cpf-tipo">' + cadOpts(d.tipos, p.tipo) + '</select></div>' +
+      '<div><label>Status</label><select id="cpf-status">' + cadOpts(d.status, p.status) + '</select></div>' +
+      campo('cpf-coord', 'E-mail da coordenação (pode ser mais de um, separados por ;)', p.coord) +
+      campo('cpf-vagas', 'Vagas', p.vagas) + '</div>' +
+      campo('cpf-desc', 'Descrição curta (o que a pessoa lê)', p.descricao, 'area') +
+      '<div class="g2">' + campo('cpf-ben', 'Benefício oferecido', p.beneficio, 'area') + campo('cpf-pub', 'Público e requisitos', p.publico, 'area') +
+      campo('cpf-fmt', 'Formato (online, presencial...)', p.formato) + campo('cpf-link', 'Link do grupo ou formulário', p.link) + '</div>' +
+      campo('cpf-obs', 'Observações internas', p.obs, 'area') +
+      '<div class="botoes" style="margin-top:10px"><button class="btn" id="cpf-ok">' + (novo ? 'Incluir projeto' : 'Salvar alterações') + '</button><button class="btn claro" id="cpf-x">Cancelar</button></div></div>';
+  }
+  function cadLigarFormProjeto() {
+    var p = CAD.ed.item;
+    $('cpf-x').onclick = function () { CAD.ed = null; cadProjetos(); };
+    $('cpf-ok').onclick = function () {
+      var b = this, v = function (id) { return $(id).value; };
+      var d = { linha: p.linha || 0, id: p.id || '', projeto: v('cpf-nome'), frente: v('cpf-frente'), tipo: v('cpf-tipo'), status: v('cpf-status'), coord: v('cpf-coord'), vagas: v('cpf-vagas'),
+        descricao: v('cpf-desc'), beneficio: v('cpf-ben'), publico: v('cpf-pub'), formato: v('cpf-fmt'), link: v('cpf-link'), obs: v('cpf-obs') };
+      b.disabled = true; b.textContent = 'Salvando...';
+      chamar('cadProjetoSalvar', [S.email, S.token, d], function (r) {
+        if (!r.ok) { b.disabled = false; b.textContent = p.linha ? 'Salvar alterações' : 'Incluir projeto'; return cadAviso('erro', r.erro); }
+        cadAviso('ok', r.pendente ? r.mensagem : '"' + d.projeto + '" ' + (p.linha ? 'atualizado.' : 'incluído na frente ' + d.frente + '.'));
+        CAD.ed = null; cadProjetos(true);
+      });
+    };
+  }
+
+  /* ----- Acessos ----- */
+  function cadAcessos(recarregar) {
+    var el = $('cad-corpo');
+    if (!CAD.a || recarregar) {
+      el.innerHTML = '<p class="carregando">Lendo os acessos...</p>';
+      return chamar('cadAcessos', [S.email, S.token], function (r) { if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } CAD.a = r; cadAcessos(); });
+    }
+    var d = CAD.a, q = (CAD.qa || '').toLowerCase();
+    var l = d.lista.filter(function (x) { return (CAD.sa === 'todos' || x.situacao === CAD.sa) && (!q || (x.email + ' ' + x.nome + ' ' + x.mat + ' ' + x.perfil + ' ' + x.projeto).toLowerCase().indexOf(q) >= 0); });
+    var h = '<div class="cad-busca"><select id="cad-sa"><option value="Ativo"' + (CAD.sa === 'Ativo' ? ' selected' : '') + '>Acessos ativos</option><option value="Inativo"' + (CAD.sa === 'Inativo' ? ' selected' : '') + '>Desativados</option><option value="todos"' + (CAD.sa === 'todos' ? ' selected' : '') + '>Todos</option></select>' +
+      '<input type="search" id="cad-qa" placeholder="Buscar nome, e-mail, matrícula ou projeto" value="' + esc(CAD.qa) + '"><button class="btn pq" id="cad-novoa">+ Dar acesso</button></div>';
+    if (CAD.ed && CAD.ed.tipo === 'a') h += cadFormAcesso(CAD.ed.item);
+    h += '<p class="pu-mini">' + l.length + ' acesso(s). A mudança vale na próxima vez que a pessoa abrir o MAP OS. As equipes do Health Army, do SOS Armys e da Sua Voz Importa têm cadastro próprio: veja a aba "Equipes de cada área".</p>' +
+      '<div class="tab-wrap"><table class="cad-tab"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Projetos</th><th>Situação</th><th></th></tr></thead><tbody>' +
+      (l.map(function (x) {
+        var at = x.situacao === 'Ativo';
+        return '<tr class="' + (at ? '' : 'inativo') + '"><td><b>' + esc(x.nome || x.email) + '</b><br><small>' + esc(x.email) + (x.mat ? ' · ' + esc(x.mat) : '') + '</small></td><td>' + esc(x.perfil || '—') + '</td><td><small>' + esc(x.projeto || '—') + '</small></td>' +
+          '<td>' + esc(x.situacao) + (x.data ? '<br><small>desde ' + esc(x.data) + '</small>' : '') + '</td>' +
+          '<td style="white-space:nowrap"><button class="btn pq claro" data-cae="' + x.linha + '">Editar</button> <button class="btn pq ' + (at ? 'claro' : '') + '" data-cas="' + x.linha + '">' + (at ? 'Desativar' : 'Ativar') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="5" class="vazio">Nenhum acesso com esse filtro.</td></tr>') + '</tbody></table></div>';
+    $('cad-corpo').innerHTML = h;
+    $('cad-sa').onchange = function () { CAD.sa = this.value; cadAcessos(); };
+    $('cad-qa').oninput = function () { CAD.qa = this.value; clearTimeout(CAD.t); CAD.t = setTimeout(function () { cadAcessos(); var x = $('cad-qa'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 300); };
+    $('cad-novoa').onclick = function () { CAD.ed = { tipo: 'a', item: { perfil: 'Equipe' } }; cadAcessos(); };
+    var acha = function (L) { return d.lista.filter(function (x) { return x.linha === Number(L); })[0]; };
+    $('cad-corpo').querySelectorAll('[data-cae]').forEach(function (b) { b.onclick = function () { CAD.ed = { tipo: 'a', item: acha(b.getAttribute('data-cae')) }; cadAcessos(); window.scrollTo(0, 0); }; });
+    $('cad-corpo').querySelectorAll('[data-cas]').forEach(function (b) { b.onclick = function () {
+      var x = acha(b.getAttribute('data-cas')), at = x.situacao === 'Ativo';
+      if (at && !confirm('Desativar o acesso de ' + (x.nome || x.email) + ' (' + x.perfil + ')? A pessoa deixa de ver esta parte do MAP OS. Dá para ativar de novo depois.')) return;
+      b.disabled = true;
+      chamar('cadAcessoSituacao', [S.email, S.token, x.linha, x.email, !at], function (r) { if (!r.ok) { b.disabled = false; return cadAviso('erro', r.erro); } cadAviso('ok', 'Acesso de ' + (x.nome || x.email) + ' ' + (at ? 'desativado' : 'ativado') + '.'); cadAcessos(true); });
+    }; });
+    if ($('cad-af')) cadLigarFormAcesso();
+  }
+  function cadFormAcesso(x) {
+    var d = CAD.a, novo = !x.linha;
+    return '<div class="cad-form" id="cad-af"><h2 style="margin:0 0 6px">' + (novo ? 'Dar acesso ao MAP OS' : 'Editar acesso de ' + esc(x.nome || x.email)) + '</h2><div class="g2">' +
+      '<div><label>E-mail *</label><input type="email" id="caf-email" value="' + esc(x.email || '') + '"></div>' +
+      '<div><label>Matrícula (se ficar vazio, o sistema procura pelo e-mail)</label><input type="text" id="caf-mat" value="' + esc(x.mat || '') + '"></div>' +
+      '<div><label>Perfil *</label><select id="caf-perfil">' + cadOpts(d.perfis, x.perfil) + '</select></div>' +
+      '<div><label>Projetos (escolha na lista; mais de um, separados por ;)</label><input type="text" id="caf-proj" list="caf-lista" value="' + esc(x.projeto || '') + '"><datalist id="caf-lista">' + d.projetos.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist></div></div>' +
+      '<label>Observação</label><input type="text" id="caf-obs" value="' + esc(x.obs || '') + '">' +
+      '<p class="pu-mini">Coordenação de projeto: escreva o projeto que a pessoa coordena. Equipe: escreva o projeto ou a frente onde a pessoa trabalha.</p>' +
+      '<div class="botoes" style="margin-top:10px"><button class="btn" id="caf-ok">' + (novo ? 'Dar acesso' : 'Salvar alterações') + '</button><button class="btn claro" id="caf-x">Cancelar</button></div></div>';
+  }
+  function cadLigarFormAcesso() {
+    var x = CAD.ed.item;
+    $('caf-x').onclick = function () { CAD.ed = null; cadAcessos(); };
+    $('caf-ok').onclick = function () {
+      var b = this, d = { linha: x.linha || 0, emailOriginal: x.email || '', email: $('caf-email').value, mat: $('caf-mat').value, perfil: $('caf-perfil').value, projeto: $('caf-proj').value, obs: $('caf-obs').value };
+      b.disabled = true; b.textContent = 'Salvando...';
+      chamar('cadAcessoSalvar', [S.email, S.token, d], function (r) {
+        if (!r.ok) { b.disabled = false; b.textContent = x.linha ? 'Salvar alterações' : 'Dar acesso'; return cadAviso('erro', r.erro); }
+        cadAviso('ok', r.pendente ? r.mensagem : 'Acesso ' + (x.linha ? 'atualizado' : 'liberado') + ' para ' + d.email + (r.mat ? ' (matrícula ' + r.mat + ')' : '') + '.');
+        CAD.ed = null; cadAcessos(true);
+      });
+    };
+  }
+
+  /* ----- Equipes de cada área (atalhos para os cadastros que já existem nas áreas) ----- */
+  function cadEquipes() {
+    var it = [
+      ['area:health-army', 'Health Army', 'Equipe, profissionais e acessos são cadastrados dentro da área do Health Army.'],
+      ['area:sos-armys', 'SOS Armys', 'Equipe, funções e termo de confidencialidade são cadastrados dentro da área do SOS Armys.'],
+      ['area:jus-voz', 'Sua Voz Importa', 'Especialistas e equipe técnica são cadastrados dentro da Área Técnica.'],
+      ['area:rh-sam', 'RH e SAM', 'Pessoas, equipes e demandas de todas as áreas: RH › Equipes e demandas.'],
+      ['area:porta-jod', 'Porta JOD', 'Equipe e demandas da Porta JOD.']
+    ];
+    var fr = (typeof MODULOS !== 'undefined' ? MODULOS : []).filter(function (m) { return m.frente; });
+    fr.forEach(function (m) { it.push(['area:' + m.id, m.nome, 'Equipe e demandas › Demandas da equipe: incluir, editar e retirar pessoas.']); });
+    $('cad-corpo').innerHTML = '<p>Cada área cuida da sua própria equipe. Clique para ir direto ao lugar certo.</p><div class="cad-at">' +
+      it.map(function (x) { return '<button data-cadir="' + esc(x[0]) + '"><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></button>'; }).join('') + '</div>';
+    $('cad-corpo').querySelectorAll('[data-cadir]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cadir'); if (/^area:f-|^area:army-world/.test(v) && typeof FR !== 'undefined') { FR.aba = FR.aba || {}; FR.aba[v.slice(5)] = 'equipe'; } ir(v); }; });
+  }
+
+  /* ----- Menu e rota ----- */
+  if (typeof mvMenu === 'function') {
+    var cadMenuBase = mvMenu;
+    mvMenu = function (r) {
+      var h = cadMenuBase(r);
+      if (r && r.gestao) h = h.replace('<div class="mv-sep"></div>', mvItem('cadastros', 'escudo', 'Cadastros da Gestão') + '<div class="mv-sep"></div>');
+      return h;
+    };
+  }
+  if (typeof window.ir === 'function') {
+    var cadIrBase = window.ir;
+    window.ir = ir = function (v) {
+      if (v !== 'cadastros') return cadIrBase.apply(this, arguments);
+      if (window.cvParar) cvParar();
+      if (typeof puFixar === 'function') puFixar('');
+      try { $('menu').querySelectorAll('button[data-v]').forEach(function (b) { b.classList.toggle('ativo', b.getAttribute('data-v') === 'cadastros'); }); } catch (e) {}
+      try { $('mv-titulo').innerHTML = 'Cadastros da Gestão<small>Central de Gestão do Movimento Army Power</small>'; } catch (e) {}
+      window.scrollTo(0, 0);
+      CAD.ed = null; cadTela();
+    };
+  }
+</script>
+<footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
 <script>
 (function () {
   /* MAP OS: aplicativo (PWA), funcionamento sem internet e aviso de envio pendente (20/12/2026). */
