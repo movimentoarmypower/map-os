@@ -1,7 +1,127 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<script>(function(){var API="https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec";function chamar(fn,args,ok,falha){fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:fn,args:args}),redirect:"follow"}).then(function(r){return r.json();}).then(function(j){if(j&&j.__erro!==undefined){if(falha)falha(new Error(j.__erro));}else if(ok){ok(j?j.r:null);}}).catch(function(){if(falha)falha(new Error("Sem conexão no momento. Confira a internet e tente de novo."));});}function criar(ok,falha){return new Proxy({},{get:function(t,k){if(k==="withSuccessHandler")return function(f){return criar(f,falha);};if(k==="withFailureHandler")return function(f){return criar(ok,f);};if(k==="withUserObject")return function(){return criar(ok,falha);};return function(){chamar(k,[].slice.call(arguments),ok,falha);};}});}window.google=window.google||{};window.google.script={run:criar(null,null)};})();</script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#401443">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MAP OS">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>window.__MAPOS_API__="https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec";</script>
+<script>
+(function () {
+  /* MAP OS no GitHub: conversa com o Apps Script e funciona sem internet (20/12/2026).
+     - Leituras: a última resposta de cada tela fica guardada no aparelho e é usada quando não há internet.
+     - Registros (salvar, enviar, marcar...): sem internet, ficam numa fila no aparelho e são enviados sozinhos
+       quando a internet volta. Cada registro leva um código único; o servidor ignora o mesmo código repetido,
+       então nada é gravado duas vezes. */
+  var API = window.__MAPOS_API__;
+  var ESCRITA = /(Salvar|Enviar|Criar|Registrar|Responder|Marcar|Feit[ao]|Apagar|Publicar|Excluir|Remover|Atualizar|Concluir|Lancar|Entregar|Revisar|Anular|Aprovar|Recusar|Tratar|Confirmar|Justificar|Incluir|Retirar|Trocar|Definir|Alterar|Editar|Cadastrar|Matricular|Chamada|Ping|Acordo|Moderar|Desligar|Reabrir|Arquivar|Lido)/;
+  var NUNCA_FILA = /^(centralEnviarCodigo|centralEntrar|solEnviarCodigo|campCodigo|sviCodigo|pulsoPing)$/;
+  var dbp = null;
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res, rej) {
+      var r = indexedDB.open('mapos_offline', 1);
+      r.onupgradeneeded = function () { var d = r.result; if (!d.objectStoreNames.contains('resp')) d.createObjectStore('resp'); if (!d.objectStoreNames.contains('fila')) d.createObjectStore('fila', { keyPath: 'id' }); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+    return dbp;
+  }
+  function op(store, modo, f) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(store, modo), q = f(t.objectStore(store));
+        t.oncomplete = function () { res(q ? q.result : undefined); };
+        t.onerror = function () { rej(t.error); };
+      });
+    });
+  }
+  function chave(fn, args) {
+    var a = (args || []).slice();
+    if (typeof a[0] === 'string' && a[0].indexOf('@') > 0 && typeof a[1] === 'string' && a[1].length > 15) a[1] = '';
+    return fn + '|' + JSON.stringify(a);
+  }
+  function novoId() { return 'off-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  function ehEscrita(fn) { return ESCRITA.test(fn) && !NUNCA_FILA.test(fn); }
+  function post(corpo) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), redirect: 'follow' })
+      .then(function (r) { return r.json(); });
+  }
+  function avisar() { try { window.dispatchEvent(new Event('mapos-fila')); } catch (e) {} }
+  function guardarFila(fn, args, id) {
+    return op('fila', 'readwrite', function (s) { return s.put({ id: id, fn: fn, args: args, em: Date.now() }); }).then(avisar);
+  }
+  function offline(fn, args, ok, falha, id) {
+    if (ehEscrita(fn)) {
+      guardarFila(fn, args, id || novoId()).then(function () {
+        if (ok) ok({ ok: true, offline: true, pendente: true, mensagem: 'Sem internet: o registro ficou guardado neste aparelho e será enviado sozinho quando a internet voltar.' });
+      }, function () { if (falha) falha(new Error('Sem internet e não foi possível guardar no aparelho.')); });
+      return;
+    }
+    op('resp', 'readonly', function (s) { return s.get(chave(fn, args)); }).then(function (v) {
+      if (v !== undefined) { try { if (v && typeof v === 'object') v.__offline = true; } catch (e) {} if (ok) ok(v); }
+      else if (falha) falha(new Error('Sem internet. Esta tela ainda não foi aberta neste aparelho com internet.'));
+    }, function () { if (falha) falha(new Error('Sem internet no momento.')); });
+  }
+  function chamar(fn, args, ok, falha) {
+    var escrita = ehEscrita(fn), id = escrita ? novoId() : '';
+    if (navigator.onLine === false) return offline(fn, args, ok, falha, id);
+    var corpo = { fn: fn, args: args }; if (id) corpo.idem = id;
+    post(corpo).then(function (j) {
+      if (j && j.__erro !== undefined) { if (falha) falha(new Error(j.__erro)); return; }
+      var r = j ? j.r : null;
+      if (!escrita && r && !(r.ok === false)) {
+        try { var t = JSON.stringify(r); if (t.length < 600000) op('resp', 'readwrite', function (s) { return s.put(r, chave(fn, args)); }).catch(function () {}); } catch (e) {}
+      }
+      if (ok) ok(r);
+    }).catch(function () { offline(fn, args, ok, falha, id); });
+  }
+  var enviando = false;
+  function enviarFila() {
+    if (enviando || navigator.onLine === false) return Promise.resolve();
+    enviando = true;
+    return op('fila', 'readonly', function (s) { return s.getAll(); }).then(function (l) {
+      l = (l || []).sort(function (a, b) { return a.em - b.em; });
+      var tok = '', em = '';
+      try { tok = localStorage.getItem('mapos_token') || ''; em = localStorage.getItem('mapos_email') || ''; } catch (e) {}
+      var i = 0;
+      function prox() {
+        if (i >= l.length) return Promise.resolve();
+        var x = l[i++], args = (x.args || []).slice();
+        if (tok && em && args[0] === em && typeof args[1] === 'string') args[1] = tok;
+        return post({ fn: x.fn, args: args, idem: x.id }).then(function (j) {
+          var r = j && j.r;
+          if (r && r.sessao) throw new Error('sessao');
+          if (j && (j.__erro !== undefined || (r && r.ok === false))) {
+            try { var e = JSON.parse(localStorage.getItem('mapos_fila_erros') || '[]'); e.unshift({ em: Date.now(), fn: x.fn, erro: (j.__erro || r.erro || '') }); localStorage.setItem('mapos_fila_erros', JSON.stringify(e.slice(0, 20))); } catch (e2) {}
+          }
+          return op('fila', 'readwrite', function (s) { return s.delete(x.id); }).then(avisar).then(prox);
+        });
+      }
+      return prox();
+    }).catch(function () {}).then(function () { enviando = false; avisar(); });
+  }
+  window.MAPOS_OFFLINE = {
+    enviarFila: enviarFila,
+    pendentes: function () { return op('fila', 'readonly', function (s) { return s.getAll(); }).then(function (l) { return l || []; }, function () { return []; }); }
+  };
+  window.addEventListener('online', function () { setTimeout(enviarFila, 1500); });
+  setInterval(enviarFila, 30000);
+  setTimeout(enviarFila, 4000);
+  function criar(ok, falha) {
+    return new Proxy({}, { get: function (t, k) {
+      if (k === 'withSuccessHandler') return function (f) { return criar(f, falha); };
+      if (k === 'withFailureHandler') return function (f) { return criar(ok, f); };
+      if (k === 'withUserObject') return function () { return criar(ok, falha); };
+      return function () { chamar(k, [].slice.call(arguments), ok, falha); };
+    } });
+  }
+  window.google = window.google || {};
+  window.google.script = { run: criar(null, null) };
+})();
+</script>
+
   <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9483,6 +9603,303 @@
     }; });
   }
 </script>
-<footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
+<style>
+  .pu-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.pu-topo>div:first-child{flex:1 1 280px;min-width:0}
+  .pu-relogio{background:#401443;color:#fff;border-radius:14px;padding:10px 14px;text-align:right;min-width:210px}
+  .pu-relogio b{display:block;font-size:22px;letter-spacing:.5px}.pu-relogio span{font-size:12px;opacity:.85}
+  .pu-relogio .pu-on{display:inline-block;margin-top:6px;background:rgba(255,255,255,.16);border-radius:20px;padding:3px 10px;font-size:12px}
+  .pu-bola{display:inline-block;width:9px;height:9px;border-radius:50%;background:#cfc6d3;margin-right:6px;vertical-align:middle}
+  .pu-bola.on{background:#17806a;box-shadow:0 0 0 3px rgba(23,128,106,.18)}.pu-bola.hoje{background:#b7791f}
+  .pu-alertas{border:1px solid #f3c7c2;background:#fff7f6;border-radius:14px;padding:12px 14px;margin-bottom:14px}
+  .pu-alertas h3{margin:0 0 8px;font-size:15px;color:#b42318}
+  .pu-al{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #f6dcd9;font-size:13px}.pu-al:last-child{border:0}
+  .pu-al .g{flex-shrink:0;font-size:11px;font-weight:bold;border-radius:10px;padding:2px 8px;height:fit-content}
+  .pu-al .g.alta{background:#fde7e5;color:#b42318}.pu-al .g.media{background:#fdf1dc;color:#b7791f}
+  .pu-nums .num{cursor:pointer;transition:.15s}.pu-nums .num:hover{border-color:var(--magenta);transform:translateY(-1px)}
+  .pu-nums .num.sel{border-color:var(--roxo);box-shadow:0 0 0 2px rgba(112,36,119,.15)}
+  .pu-lista{background:#fff;border:1px solid var(--borda);border-radius:14px;padding:12px;margin:-4px 0 16px}
+  .pu-tab tr.pu-l{cursor:pointer}.pu-tab tr.pu-l:hover td{background:#faf6fb}
+  .pu-det{background:#faf6fb;border:1px solid var(--borda);border-radius:12px;padding:12px;margin:8px 0 14px;font-size:13px}
+  .pu-det h4{margin:0 0 6px;color:var(--roxo-escuro)}
+  .pu-sem{cursor:pointer}.pu-sem:hover td{background:#faf6fb}
+  .pu-pre{white-space:pre-wrap;font-size:13px;background:#fff;border:1px solid var(--borda);border-radius:10px;padding:10px;margin:6px 0}
+  .pu-mini{font-size:12px;color:var(--texto-suave)}
+  .pu-home{border:1px solid var(--borda);background:#fff;border-radius:16px;padding:14px;margin-bottom:18px}
+</style>
+<script>
+  /* ===== Visão geral viva das áreas ("Pulso") · v1.0 20/12/2026 =====
+     Relógio, quem está online, último acesso de cada pessoa na área, semana de trabalho clicável,
+     relatórios semanais clicáveis, alertas do que está travando e números clicáveis. */
+  var PULSO = { area: 'geral', d: {}, sel: {}, timer: null, ping: null };
+  var PU_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var PU_DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  function puP2(n) { return ('0' + n).slice(-2); }
+  function puQuando(ms) {
+    if (!ms) return 'nunca';
+    var d = new Date(ms), h = new Date(), ont = new Date(); ont.setDate(ont.getDate() - 1);
+    var hh = puP2(d.getHours()) + ':' + puP2(d.getMinutes());
+    if (d.toDateString() === h.toDateString()) return 'hoje, ' + hh;
+    if (d.toDateString() === ont.toDateString()) return 'ontem, ' + hh;
+    var dias = Math.floor((h - d) / 864e5);
+    return puP2(d.getDate()) + '/' + puP2(d.getMonth() + 1) + '/' + d.getFullYear() + ' (' + dias + ' dias)';
+  }
+  function puRelogioTick() {
+    var el = document.querySelectorAll('[data-pu-relogio]');
+    if (!el.length) { clearInterval(PULSO.timer); PULSO.timer = null; return; }
+    var d = new Date();
+    el.forEach(function (x) {
+      x.querySelector('b').textContent = puP2(d.getHours()) + ':' + puP2(d.getMinutes()) + ':' + puP2(d.getSeconds());
+      x.querySelector('span').textContent = PU_DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + PU_MESES[d.getMonth()] + ' de ' + d.getFullYear();
+    });
+  }
+  function puRelogio(onTxt) {
+    if (!PULSO.timer) PULSO.timer = setInterval(puRelogioTick, 1000);
+    setTimeout(puRelogioTick, 0);
+    return '<div class="pu-relogio" data-pu-relogio><b>--:--</b><span></span>' + (onTxt ? '<div class="pu-on">' + onTxt + '</div>' : '') + '</div>';
+  }
+
+  /* ----- Sinal de vida (online) ----- */
+  function puPing() {
+    if (!S || !S.email || !S.token || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+    try { google.script.run.withSuccessHandler(function () {}).withFailureHandler(function () {}).pulsoPing(S.email, S.token, PULSO.area || 'geral'); } catch (e) {}
+  }
+  function puArea(a) { if (PULSO.area !== a) { PULSO.area = a; setTimeout(puPing, 300); } }
+  if (!PULSO.ping) { PULSO.ping = setInterval(puPing, 60000); setTimeout(puPing, 5000); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') puPing(); }); }
+
+  /* ----- Visão geral de uma área ----- */
+  // modo 'cheio': ocupa o container (frentes); modo 'topo': entra no alto de uma tela que já existe (Health Army, SOS, RH, setores).
+  function pulsoTela(area, el, modo, forcar) {
+    var alvo = typeof el === 'string' ? $(el) : el; if (!alvo) return;
+    var box;
+    if (modo === 'topo') {
+      box = alvo.querySelector('.pu-box');
+      if (!box) { box = document.createElement('div'); box.className = 'pu-box'; alvo.insertBefore(box, alvo.firstChild); }
+    } else { alvo.innerHTML = '<div class="pu-box"></div>'; box = alvo.querySelector('.pu-box'); }
+    box.innerHTML = '<div class="pu-topo"><div><h2 style="margin:0">Visão geral</h2><p class="pu-mini">Carregando quem está online, a semana da equipe e os alertas...</p></div>' + puRelogio('') + '</div>';
+    chamar('pulsoArea', [S.email, S.token, area, !!forcar], function (r) {
+      if (!r || !r.ok) { if (r && r.semAcesso && modo === 'topo') { box.remove(); return; } box.innerHTML = '<div class="msg erro">' + esc((r && r.erro) || 'Não foi possível montar a visão geral.') + '</div>'; return; }
+      PULSO.d[area] = r; PULSO.sel[area] = PULSO.sel[area] || {};
+      puDesenhar(area, box, modo);
+    });
+  }
+  function puDesenhar(area, box, modo) {
+    var r = PULSO.d[area], sel = PULSO.sel[area];
+    var on = r.pessoas.filter(function (p) { return p.onlineAqui; }), onS = r.pessoas.filter(function (p) { return p.onlineSistema && !p.onlineAqui; }), hj = r.pessoas.filter(function (p) { return p.hoje; });
+    var montado = new Date(r.montadoEm);
+    var h = '<div class="pu-topo"><div><h2 style="margin:0">Visão geral · ' + esc(r.nome) + '</h2>' +
+      '<p class="pu-mini" style="margin:4px 0 8px">Semana ' + esc(r.semana) + ' (' + esc(r.de) + ' a ' + esc(r.ate) + ') · resumo montado às ' + puP2(montado.getHours()) + ':' + puP2(montado.getMinutes()) + '</p>' +
+      '<div class="botoes" style="margin:0">' + (puPodeEquipe(area) ? '<button class="btn pq" data-pu-eq>Gerenciar equipe (incluir, editar, retirar)</button>' : '') +
+      '<button class="btn pq claro" data-pu-atual>Atualizar agora</button></div></div>' +
+      puRelogio('<span class="pu-bola on"></span>' + on.length + ' online nesta área agora · ' + hj.length + ' acessaram hoje') + '</div>';
+    if (r.alertas.length) {
+      var alta = r.alertas.filter(function (a) { return a.grav === 'alta'; }).length;
+      h += '<div class="pu-alertas"><h3>⚠ ' + r.alertas.length + ' alerta(s) do que está travando a área' + (alta ? ' · ' + alta + ' importante(s)' : '') + '</h3>' +
+        r.alertas.slice(0, sel.todosAl ? 200 : 8).map(function (a) { return '<div class="pu-al"><span class="g ' + a.grav + '">' + (a.grav === 'alta' ? 'Importante' : 'Atenção') + '</span><div><b>' + esc(a.tipo) + ':</b> ' + esc(a.texto) + '</div></div>'; }).join('') +
+        (r.alertas.length > 8 && !sel.todosAl ? '<button class="btn pq claro" data-pu-todosal style="margin-top:8px">Ver todos os ' + r.alertas.length + ' alertas</button>' : '') + '</div>';
+    } else h += '<div class="msg ok">Nenhum alerta: demandas em dia, entregas revisadas e equipe acessando.</div>';
+    var n = function (k, v, t) { return '<div class="num' + (sel.num === k ? ' sel' : '') + '" data-pu-num="' + k + '"><b>' + v + '</b><span>' + t + '</span></div>'; };
+    h += '<h2 style="margin-top:6px">Equipe <span class="pu-mini">(clique em um número para ver quem é)</span></h2><div class="nums pu-nums">' +
+      n('pessoas', r.pessoas.length, 'pessoas na equipe') + n('online', on.length, 'online agora nesta área') + n('hoje', hj.length, 'acessaram o MAP OS hoje') +
+      n('abertas', r.demandas.abertas.length, 'demandas abertas') + n('atrasadas', r.demandas.atrasadas.length, 'demandas atrasadas') + n('aguardando', r.demandas.aguardando.length, 'entregas para revisar') +
+      n('faltas', r.faltas.length, 'faltas nos últimos 30 dias') + n('oport', r.oportunidades.length, 'oportunidades no ar') + '</div><div id="pu-lista-' + area + '"></div>';
+    h += '<h2 style="margin-top:12px">Quem trabalhou nesta semana <span class="pu-mini">(clique na pessoa para ver o que foi feito)</span></h2>' +
+      '<div class="tab-wrap"><table class="pu-tab"><thead><tr><th>Pessoa</th><th>Função e projetos</th><th>Último acesso nesta área</th><th>Último acesso ao MAP OS</th><th>Dias de trabalho</th><th>Semana</th></tr></thead><tbody>' +
+      (r.pessoas.map(function (p) {
+        var s = p.semana, bola = p.onlineAqui ? 'on' : (p.hoje ? 'hoje' : '');
+        var semTxt = s.diasAcesso + ' dia(s) · ' + s.totalAcoes + ' ação(ões)' + (s.tarefas ? ' · ' + s.tarefas + ' tarefa(s)' : '') + (s.entregues.length ? ' · ' + s.entregues.length + ' entrega(s)' : '') + (s.drive ? ' · Drive ' + s.drive.n : '');
+        return '<tr class="pu-l" data-pu-p="' + esc(p.email) + '"><td><span class="pu-bola ' + bola + '"></span><b>' + esc(p.nome) + '</b>' + (p.onlineAqui ? ' <span class="selo ok">online</span>' : (p.onlineSistema ? ' <span class="selo">no MAP OS</span>' : '')) + '</td>' +
+          '<td>' + esc(p.rotulo || '-') + (p.projetos && p.projetos.length ? '<br><small>' + esc(p.projetos.join(', ')) + '</small>' : '') + '</td>' +
+          '<td>' + (p.ultimoArea ? esc(puQuando(p.ultimoArea)) : '<span class="pu-mini">sem registro desde ' + esc(r.desde) + '</span>') + '</td>' +
+          '<td>' + (p.ultimoSistema ? esc(puQuando(p.ultimoSistema)) : '<b style="color:var(--vermelho)">nunca acessou</b>') + (p.ultimaAtividade ? '<br><small>atividade: ' + esc(puQuando(p.ultimaAtividade.em)) + ' (' + esc(p.ultimaAtividade.sistema) + ')</small>' : '') + '</td>' +
+          '<td>' + (p.diasTrabalho ? esc(p.diasTrabalho) + (p.trabalhaHoje ? ' <span class="selo alerta">hoje</span>' : '') : '<span class="pu-mini">não informados</span>') + '</td>' +
+          '<td>' + (s.diasAcesso || s.totalAcoes || s.tarefas || s.entregues.length ? esc(semTxt) : '<span style="color:var(--vermelho)">nenhuma atividade</span>') + '</td></tr>' +
+          (sel.p === p.email ? '<tr><td colspan="6" style="padding:0"><div class="pu-det" id="pu-det-' + area + '">' + puDetalhe(area, p) + '</div></td></tr>' : '');
+      }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma pessoa ligada a esta área no sistema.</td></tr>') + '</tbody></table></div>';
+    h += '<h2 style="margin-top:16px">Relatórios semanais <span class="pu-mini">(clique na semana para ver quem enviou e o que foi feito)</span></h2>' +
+      '<div class="tab-wrap"><table><thead><tr><th>Semana</th><th>Enviados pela equipe</th><th>Gerados pelo sistema</th><th>Sem atividade</th></tr></thead><tbody>' +
+      r.relatorios.slice().reverse().map(function (s) {
+        var env = s.itens.filter(function (x) { return !x.gerado; }), ger = s.itens.filter(function (x) { return x.gerado; }), sem = ger.filter(function (x) { return /Nenhuma atividade/.test(x.feito); });
+        return '<tr class="pu-sem" data-pu-sem="' + esc(s.semana) + '"><td><b>' + esc(s.semana) + '</b> ›</td><td>' + env.length + '</td><td>' + ger.length + '</td><td>' + (sem.length ? '<b style="color:var(--vermelho)">' + sem.length + '</b>' : '0') + '</td></tr>' +
+          (sel.sem === s.semana ? '<tr><td colspan="4">' + (s.itens.map(function (x, i) {
+            return '<details class="pend"' + '><summary>' + esc(x.nome) + ' · ' + (x.gerado ? 'gerado pelo sistema' : 'enviado') + ' · ' + esc(x.data) + '</summary><div class="pu-pre">' + esc(x.feito || '(sem texto)') + '</div>' +
+              (x.dificuldades ? '<p class="pu-mini"><b>Dificuldades:</b> ' + esc(x.dificuldades) + '</p>' : '') + (x.proximos ? '<p class="pu-mini"><b>Próximos passos:</b> ' + esc(x.proximos) + '</p>' : '') + '</details>';
+          }).join('') || '<p class="vazio">Nenhum relatório nesta semana.</p>') + '</td></tr>' : '');
+      }).join('') + '</tbody></table></div>';
+    if (r.chamada) {
+      var c = r.chamada;
+      h += '<h2 style="margin-top:16px">Turmas e alunos</h2><div class="nums"><div class="num"><b>' + c.turmas + '</b><span>turmas</span></div><div class="num"><b>' + c.ativos + '</b><span>alunos ativos</span></div><div class="num"><b>' + c.espera + '</b><span>na lista de espera</span></div><div class="num"><b>' + (c.presenca === null ? '—' : c.presenca + '%') + '</b><span>presença (30 dias)</span></div><div class="num"><b>' + c.alerta + '</b><span>alunos no limite de faltas</span></div></div>';
+    }
+    box.innerHTML = h;
+    puRelogioTick();
+    box.querySelectorAll('[data-pu-num]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-num'); sel.num = sel.num === k ? '' : k; puDesenhar(area, box, modo); if (sel.num) { var l = $('pu-lista-' + area); if (l) l.scrollIntoView({ block: 'nearest' }); } }; });
+    if (sel.num) $('pu-lista-' + area).innerHTML = puLista(area, sel.num);
+    box.querySelectorAll('[data-pu-p]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-p'); sel.p = sel.p === k ? '' : k; puDesenhar(area, box, modo); }; });
+    box.querySelectorAll('[data-pu-sem]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-sem'); sel.sem = sel.sem === k ? '' : k; puDesenhar(area, box, modo); }; });
+    var at = box.querySelector('[data-pu-atual]'); if (at) at.onclick = function () { pulsoTela(area, box.parentNode, 'topo', true); };
+    var ta = box.querySelector('[data-pu-todosal]'); if (ta) ta.onclick = function () { sel.todosAl = true; puDesenhar(area, box, modo); };
+    var eq = box.querySelector('[data-pu-eq]'); if (eq) eq.onclick = function () { puIrEquipe(area); };
+    var hb = box.querySelector('[data-pu-hist]'); if (hb) hb.onclick = function () { puHistorico(area, hb.getAttribute('data-pu-hist')); };
+  }
+  function puDetalhe(area, p) {
+    var s = p.semana, ac = Object.keys(s.acoes || {}).sort();
+    return '<h4>' + esc(p.nome) + ' · semana atual</h4>' +
+      '<p style="margin:0 0 6px">Dias com acesso: <b>' + s.diasAcesso + '</b>' + (s.dias.length ? ' (' + esc(s.dias.join(', ')) + ')' : '') + ' · tarefas da semana feitas: <b>' + s.tarefas + '</b></p>' +
+      (ac.length ? '<b>O que fez no sistema</b><ul style="margin:4px 0 8px;padding-left:18px">' + ac.map(function (k) { return '<li>' + esc(k) + ': ' + s.acoes[k] + '</li>'; }).join('') + '</ul>' : '<p class="pu-mini">Nenhuma ação registrada no sistema nesta semana.</p>') +
+      (s.sistemas && s.sistemas.length ? '<b>Em outros sistemas e no Drive</b><ul style="margin:4px 0 8px;padding-left:18px">' + s.sistemas.map(function (x) { return '<li>' + esc(x.dia) + ' · ' + esc(x.sistema) + ' · ' + esc(x.tipo) + (x.item ? ': ' + esc(x.item) : '') + '</li>'; }).join('') + '</ul>' : '') +
+      (s.drive && s.drive.ex ? '<p style="margin:0 0 6px"><b>Drive do MAP:</b> ' + s.drive.n + ' arquivo(s) · ' + esc(s.drive.ex) + '</p>' : '') +
+      (s.entregues.length ? '<p style="margin:0 0 6px"><b>Demandas entregues:</b> ' + esc(s.entregues.join('; ')) + '</p>' : '') +
+      (s.pendentes.length ? '<p style="margin:0 0 6px;color:var(--vermelho)"><b>Demandas vencidas sem entrega:</b> ' + esc(s.pendentes.join('; ')) + '</p>' : '') +
+      (p.semanaPassada ? '<p class="pu-mini">Semana passada: ' + p.semanaPassada.diasAcesso + ' dia(s) com acesso e ' + p.semanaPassada.total + ' registro(s).</p>' : '') +
+      '<button class="btn pq" data-pu-hist="' + esc(p.email) + '">Ver o histórico de trabalho (últimas semanas)</button><div id="pu-hist-' + area + '"></div>';
+  }
+  function puHistorico(area, email) {
+    var el = $('pu-hist-' + area); if (!el) return;
+    el.innerHTML = '<p class="carregando">Lendo as últimas semanas...</p>';
+    chamar('pulsoHistorico', [S.email, S.token, area, email], function (r) {
+      if (!r.ok) { el.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      el.innerHTML = '<p class="pu-mini" style="margin-top:8px">Nesta área: primeiro acesso ' + esc(puQuando(r.primeiroArea)) + ' · último ' + esc(puQuando(r.ultimoArea)) + ' · ' + r.diasArea + ' dia(s) com acesso registrados. Último acesso ao MAP OS: ' + esc(puQuando(r.ultimoSistema)) + '.</p>' +
+        '<div class="tab-wrap"><table><thead><tr><th>Semana</th><th>Dias com acesso</th><th>Ações</th><th>Tarefas</th><th>Entregas</th><th>Vencidas</th><th>Drive</th></tr></thead><tbody>' +
+        r.semanas.map(function (s, i) {
+          var vazio = !s.diasAcesso && !s.acoes && !s.tarefas && !s.entregues;
+          return '<tr><td>' + esc(s.semana) + '<br><small>' + esc(s.de) + ' a ' + esc(s.ate) + '</small></td><td>' + s.diasAcesso + '</td><td>' + s.acoes + '</td><td>' + s.tarefas + '</td><td>' + esc(s.entregues || '-') + '</td><td>' + (s.pendentes ? '<span style="color:var(--vermelho)">' + esc(s.pendentes) + '</span>' : '-') + '</td><td>' + esc(s.drive || '-') + '</td></tr>' +
+            (vazio ? '' : '<tr><td colspan="7"><details><summary class="pu-mini">Ver o resumo da semana</summary><div class="pu-pre">' + esc(s.texto || '') + '</div></details></td></tr>');
+        }).join('') + '</tbody></table></div>' +
+        (r.relatorios.length ? '<h4 style="margin-top:12px">Relatórios semanais desta pessoa</h4>' + r.relatorios.map(function (x) { return '<details class="pend"><summary>' + esc(x.semana) + ' · ' + (x.gerado ? 'gerado pelo sistema' : 'enviado') + ' · ' + esc(x.data) + '</summary><div class="pu-pre">' + esc(x.feito) + '</div></details>'; }).join('') : '');
+    });
+  }
+  function puLista(area, k) {
+    var r = PULSO.d[area], it = '', dm = function (l, vazio) {
+      return l.length ? '<div class="tab-wrap"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>' + l.map(function (d) {
+        return '<tr><td>' + esc(d.demanda) + '<br><small>' + esc(d.id) + '</small></td><td>' + esc(d.nome || d.email) + '</td><td>' + esc(d.prazo || '-') + (d.dias !== null && d.dias < 0 && d.situacao !== 'Entregue' ? '<br><small style="color:var(--vermelho)">' + Math.abs(d.dias) + ' dia(s) de atraso</small>' : '') + '</td><td>' + esc(d.situacao) + (d.entregueEm ? '<br><small>entregue ' + esc(d.entregueEm) + '</small>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="vazio">' + vazio + '</p>';
+    };
+    var pes = function (l, vazio) { return l.length ? l.map(function (p) { return '<div class="tarefa"><span class="pu-bola ' + (p.onlineAqui ? 'on' : p.hoje ? 'hoje' : '') + '"></span><div><b>' + esc(p.nome) + '</b> <small style="display:inline">· ' + esc(p.rotulo || '') + ' · último acesso ao MAP OS: ' + esc(puQuando(p.ultimoSistema)) + '</small></div></div>'; }).join('') : '<p class="vazio">' + vazio + '</p>'; };
+    if (k === 'pessoas') it = pes(r.pessoas, 'Ninguém na equipe.');
+    if (k === 'online') it = pes(r.pessoas.filter(function (p) { return p.onlineAqui; }), 'Ninguém online nesta área agora.');
+    if (k === 'hoje') it = pes(r.pessoas.filter(function (p) { return p.hoje; }), 'Ninguém da equipe acessou o MAP OS hoje.');
+    if (k === 'abertas') it = dm(r.demandas.abertas, 'Nenhuma demanda aberta.');
+    if (k === 'atrasadas') it = dm(r.demandas.atrasadas, 'Nenhuma demanda atrasada.');
+    if (k === 'aguardando') it = dm(r.demandas.aguardando, 'Nenhuma entrega aguardando revisão.');
+    if (k === 'faltas') it = r.faltas.length ? r.faltas.map(function (f) { return '<div class="tarefa"><div><b>' + esc(f.nome) + '</b> <small style="display:inline">· ' + esc(f.data) + ' · semana ' + esc(f.semana) + '</small><br><small>' + esc(f.motivo) + '</small></div></div>'; }).join('') : '<p class="vazio">Nenhuma falta válida nos últimos 30 dias.</p>';
+    if (k === 'oport') it = r.oportunidades.length ? r.oportunidades.map(function (o) { return '<div class="tarefa"><div><b>' + esc(o.titulo) + '</b> <small style="display:inline">' + esc(o.tipo || '') + (o.ate ? ' · até ' + esc(o.ate) : '') + '</small></div></div>'; }).join('') : '<p class="vazio">Nenhuma oportunidade publicada.</p>';
+    var ir = (k === 'abertas' || k === 'atrasadas' || k === 'aguardando' || k === 'faltas') && puPodeEquipe(area) ? '<button class="btn pq" data-pu-irdem style="margin-top:8px">Abrir em Equipe e demandas</button>' : '';
+    setTimeout(function () { var b = document.querySelector('[data-pu-irdem]'); if (b) b.onclick = function () { puIrEquipe(area, k === 'faltas' ? 'faltas' : 'demandas'); }; }, 0);
+    return '<div class="pu-lista">' + it + ir + '</div>';
+  }
+  function puPodeEquipe(area) { return area === 'rh-sam' || (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area); }
+  function puIrEquipe(area, aba) {
+    if (area === 'rh-sam' && typeof mvrhIr === 'function') { EQ.aba = aba || 'equipe'; return mvrhIr('equipe'); }
+    if (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area) { FR.aba[area] = 'equipe'; EQ.aba = aba || 'equipe'; frDesenhar(); var x = $('fr-corpo'); if (x) x.scrollIntoView(); }
+  }
+
+  /* ----- Ligações nas telas existentes ----- */
+  // Frentes e setores: o botão "Visão geral" passa a ser esta tela.
+  frRel = function (area, el) { pulsoTela(area, el, 'cheio'); };
+  var puTelaFrenteBase = telaFrente;
+  telaFrente = function (area) { puArea(area); return puTelaFrenteBase.apply(this, arguments); };
+  // Health Army e SOS Armys: a visão geral viva entra no alto da Visão geral de cada um.
+  if (typeof haPainel === 'function') { var puHaBase = haPainel; haPainel = function () { puHaBase.apply(this, arguments); puArea('health-army'); pulsoTela('health-army', 'ha-corpo', 'topo'); }; }
+  if (typeof sosPainel === 'function') { var puSosBase = sosPainel; sosPainel = function () { puSosBase.apply(this, arguments); puArea('sos-armys'); pulsoTela('sos-armys', 'ha-corpo', 'topo'); }; }
+  // RH e SAM: no Início do RH.
+  if (typeof mvrhInicio === 'function') { var puRhBase = mvrhInicio; mvrhInicio = function () { puRhBase.apply(this, arguments); if (typeof MVRH !== 'undefined' && MVRH.sec !== 'inicio') return; puArea('rh-sam'); setTimeout(function () { pulsoTela('rh-sam', 'mvrh-corpo', 'topo'); }, 0); }; }
+  // Porta JOD e demais setores da tela de área.
+  if (typeof telaArea === 'function') { var puAreaBase = telaArea; window.telaArea = telaArea = function (area) { puArea(area); var r = puAreaBase.apply(this, arguments); if (area !== 'rh-sam') setTimeout(function () { pulsoTela(area, 'conteudo', 'topo'); }, 50); return r; }; }
+  if (typeof telaHA === 'function') { var puTelaHaBase = telaHA; telaHA = function () { puArea('health-army'); return puTelaHaBase.apply(this, arguments); }; }
+  if (typeof telaSOS === 'function') { var puTelaSosBase = telaSOS; telaSOS = function () { puArea('sos-armys'); return puTelaSosBase.apply(this, arguments); }; }
+  // Equipe e demandas: "Minha semana" é lida só quando a aba é aberta (a tela abre bem mais rápido).
+  if (typeof eqdMinhaSemana === 'function') {
+    var puMinhaBase = eqdMinhaSemana;
+    eqdMinhaSemana = function () {
+      if (EQ.d && EQ.d.semana) return puMinhaBase();
+      $('eqd-corpo').innerHTML = '<p class="carregando">Lendo a sua semana...</p>';
+      chamar('eqdSemanaMinha', [S.email, S.token, EQ.area], function (r) { if (!r.ok) { $('eqd-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } EQ.d.semana = r.semana; if (EQ.aba === 'minha') puMinhaBase(); });
+    };
+  }
+  // Início da Gestão Geral: quem está online agora em todo o MAP OS, quem entrou hoje e os alertas de todas as áreas.
+  if (typeof telaInicio === 'function') {
+    var puInicioBase = telaInicio;
+    window.telaInicio = telaInicio = function () {
+      puArea('geral');
+      var r = puInicioBase.apply(this, arguments);
+      if (S.dados && S.dados.gestao) setTimeout(puHome, 30);
+      return r;
+    };
+  }
+  function puHome() {
+    var c = $('conteudo'); if (!c) return;
+    var box = c.querySelector('.pu-home'); if (!box) { box = document.createElement('div'); box.className = 'pu-home'; c.insertBefore(box, c.firstChild); }
+    box.innerHTML = '<div class="pu-topo"><div><h2 style="margin:0">Agora no MAP OS</h2><p class="pu-mini">Carregando...</p></div>' + puRelogio('') + '</div>';
+    chamar('pulsoGeral', [S.email, S.token], function (r) {
+      if (!r || !r.ok) { if (r && r.semAcesso) box.remove(); else box.innerHTML = '<div class="msg erro">' + esc((r && r.erro) || '') + '</div>'; return; }
+      var al = r.alertas.reduce(function (s, a) { return s + a.alta + a.media; }, 0);
+      var h = '<div class="pu-topo"><div><h2 style="margin:0">Agora no MAP OS</h2><p class="pu-mini" style="margin:4px 0 0">Quem está trabalhando no sistema hoje e o que precisa de atenção em cada área.</p></div>' +
+        puRelogio('<span class="pu-bola on"></span>' + r.online.length + ' online agora · ' + r.hoje.length + ' acessaram hoje') + '</div>';
+      h += '<div class="duas"><div><h3 style="margin:0 0 6px;font-size:15px">Online agora (' + r.online.length + ')</h3>' + (r.online.map(function (p) { return '<div class="tarefa"><span class="pu-bola on"></span><div><b>' + esc(p.nome) + '</b>' + (p.areas.length ? '<small>' + esc(p.areas.join(', ')) + '</small>' : '') + '</div></div>'; }).join('') || '<p class="vazio">Ninguém online agora.</p>') +
+        '<details style="margin-top:8px"><summary class="pu-mini">Acessaram hoje (' + r.hoje.length + ')</summary>' + r.hoje.map(function (p) { return '<div class="tarefa"><span class="pu-bola ' + (p.online ? 'on' : 'hoje') + '"></span><div>' + esc(p.nome) + (p.areas.length ? '<small>' + esc(p.areas.join(', ')) + '</small>' : '') + '</div></div>'; }).join('') + '</details></div>' +
+        '<div><h3 style="margin:0 0 6px;font-size:15px">Alertas das áreas (' + al + ')</h3>' + (r.alertas.map(function (a) {
+          return '<details class="pend"><summary>' + esc(a.nome) + ' · ' + (a.alta ? '<span style="color:var(--vermelho)">' + a.alta + ' importante(s)</span> · ' : '') + a.media + ' de atenção</summary>' +
+            a.itens.map(function (x) { return '<div class="pu-al"><span class="g ' + (x.grav === 'Alta' ? 'alta' : 'media') + '">' + (x.grav === 'Alta' ? 'Importante' : 'Atenção') + '</span><div><b>' + esc(x.tipo) + ':</b> ' + esc(x.texto) + '</div></div>'; }).join('') + '</details>';
+        }).join('') || '<p class="vazio">Os alertas aparecem aqui conforme cada área é conferida (a cada 15 minutos).</p>') + '</div></div>';
+      box.innerHTML = h; puRelogioTick();
+    });
+  }
+</script><footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
+<script>
+(function () {
+  /* MAP OS: aplicativo (PWA), funcionamento sem internet e aviso de envio pendente (20/12/2026). */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      try { reg.update(); } catch (e) {}
+    }).catch(function () {});
+    var recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      // Nova versão publicada: a próxima abertura já usa a versão nova; não recarrega no meio do trabalho.
+      if (recarregou) return; recarregou = true;
+    });
+  }
+  var css = document.createElement('style');
+  css.textContent = '#mapos-rede{position:fixed;right:12px;bottom:12px;z-index:9999;font:600 12px Poppins,Arial,sans-serif;border-radius:20px;padding:6px 12px;' +
+    'background:#fff;color:#26152e;border:1px solid #e9e0ec;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;display:flex;gap:6px;align-items:center}' +
+    '#mapos-rede i{width:9px;height:9px;border-radius:50%;display:inline-block;background:#17806a}#mapos-rede.off i{background:#b42318}#mapos-rede.pend i{background:#b7791f}' +
+    '#mapos-rede-p{position:fixed;right:12px;bottom:52px;z-index:9999;background:#fff;border:1px solid #e9e0ec;border-radius:14px;padding:12px;width:290px;max-height:60vh;overflow:auto;' +
+    'font:13px Poppins,Arial,sans-serif;color:#26152e;box-shadow:0 6px 24px rgba(0,0,0,.18)}#mapos-rede-p button{margin-top:8px;background:#702477;color:#fff;border:0;border-radius:8px;padding:7px 10px;cursor:pointer}' +
+    '@media(max-width:960px){#mapos-rede{bottom:74px}#mapos-rede-p{bottom:114px}}';
+  document.head.appendChild(css);
+  var b = document.createElement('div'); b.id = 'mapos-rede'; b.title = 'Situação da internet e registros guardados no aparelho';
+  document.body.appendChild(b);
+  var painel = null;
+  function hora(t) { var d = new Date(t), p = function (n) { return ('0' + n).slice(-2); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function atualizar() {
+    var on = navigator.onLine !== false;
+    var P = window.MAPOS_OFFLINE ? window.MAPOS_OFFLINE.pendentes() : Promise.resolve([]);
+    P.then(function (l) {
+      var n = l.length;
+      b.className = on ? (n ? 'pend' : '') : 'off';
+      b.innerHTML = '<i></i>' + (on ? 'Online' : 'Sem internet') + (n ? ' · ' + n + ' pendente' + (n > 1 ? 's' : '') + ' de envio' : '');
+      if (painel) desenharPainel(l, on);
+    });
+  }
+  function desenharPainel(l, on) {
+    var erros = []; try { erros = JSON.parse(localStorage.getItem('mapos_fila_erros') || '[]'); } catch (e) {}
+    painel.innerHTML = '<b>' + (on ? 'Conectado à internet' : 'Sem internet') + '</b><p style="margin:6px 0">' +
+      (on ? 'O MAP OS está usando os dados do servidor.' : 'Você está vendo os últimos dados abertos neste aparelho. O que for registrado agora fica guardado aqui e é enviado sozinho quando a internet voltar.') + '</p>' +
+      (l.length ? '<b>Aguardando envio (' + l.length + ')</b><ul style="margin:4px 0;padding-left:18px">' + l.map(function (x) { return '<li>' + hora(x.em) + ' · ' + String(x.fn).replace(/[<>&]/g, '') + '</li>'; }).join('') + '</ul>' +
+        (on ? '<button id="mapos-rede-env">Enviar agora</button>' : '') : '<p style="margin:4px 0">Nenhum registro aguardando envio.</p>') +
+      (erros.length ? '<p style="margin:10px 0 2px"><b>Recusados pelo servidor ao enviar</b></p><ul style="margin:0;padding-left:18px">' + erros.slice(0, 5).map(function (x) { return '<li>' + hora(x.em) + ' · ' + String(x.fn + ': ' + x.erro).replace(/[<>&]/g, '').slice(0, 140) + '</li>'; }).join('') + '</ul>' : '');
+    var e = document.getElementById('mapos-rede-env');
+    if (e) e.onclick = function () { e.disabled = true; window.MAPOS_OFFLINE.enviarFila().then(atualizar); };
+  }
+  b.onclick = function () {
+    if (painel) { painel.remove(); painel = null; return; }
+    painel = document.createElement('div'); painel.id = 'mapos-rede-p'; document.body.appendChild(painel); atualizar();
+  };
+  window.addEventListener('online', atualizar);
+  window.addEventListener('offline', atualizar);
+  window.addEventListener('mapos-fila', atualizar);
+  setInterval(atualizar, 15000);
+  atualizar();
+})();
+</script>
+
 </body>
 </html>
