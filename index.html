@@ -9146,20 +9146,16 @@
     if (FPJ.proj && FPJ.d && FPJ.area === area) return fpjDesenharProj();
     FPJ.chFixo = '';
     if (area === 'f-ea') return eaFrDesenhar();
+    // 20/12/2026: todas as frentes no modelo do Health Army, Educa Army e SOS Armys. Na frente ficam os botões gerais
+    // (o que a Gestão Geral precisa); conversas, planejamento, tarefas e relatórios ficam dentro de cada projeto (botão Projetos).
     var l = [];
     if (d.coord) l.push(['rel', 'Visão geral']);
     l.push(['projetos', 'Projetos']);
     if (area === 'f-eventos') l.push(['vip', 'Lista VIP (site)']);
+    if (d.coord && d.frente.chamada) l.push(['chamada', 'Todas as turmas']);
     l.push(['oport', 'Espaço público e comunicação']);
     l.push(['eventos', 'Eventos e pautas']);
     l.push(['equipe', 'Equipe e demandas']);
-    l.push(['mural', 'Mural da equipe']);
-    l.push(['semana', 'Minha semana']);
-    l.push(['conversas', 'Conversas' + (d.naoLidas ? ' (' + d.naoLidas + ')' : '')]);
-    l.push(['plano', 'Planejamento anual']);
-    if (d.frente.id === 'f-ea') l.push(['clube', 'Clube EA']);
-    if (d.coord && d.frente.chamada) l.push(['chamada', 'Todas as turmas']);
-    l.push(['docs', 'Documentos']);
     var atual = FR.aba[area];
     if (!l.some(function (a) { return a[0] === atual; })) atual = FR.aba[area] = l[0][0];
     var papel = d.geral ? 'Gestão Geral' : d.coord ? 'Coordenação' : d.prof ? 'Professor(a)' : 'Equipe';
@@ -9172,7 +9168,7 @@
     if (atual === 'vip') return vipTela(el);
     if (atual === 'oport') return fpjEspacoPublico(area, el);
     if (atual === 'eventos') return frEventos(area, el, FR.sub || 'eventos');
-    if (atual === 'equipe') { EQ.aba = ''; return eqdTela(area, el); }
+    if (atual === 'equipe') return eaFrEquipe(area, d, el);
     if (atual === 'mural') return frMural(area, d.frente.nome, el);
     if (atual === 'semana') return frSemana(area, el);
     if (atual === 'conversas') return cvTela(area, el);
