@@ -9,11 +9,8 @@
 <script>window.__MAPOS_API__="https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec";</script>
 <script>
 (function () {
-  /* MAP OS no GitHub: conversa com o Apps Script e funciona sem internet (20/12/2026).
-     - Leituras: a última resposta de cada tela fica guardada no aparelho e é usada quando não há internet.
-     - Registros (salvar, enviar, marcar...): sem internet, ficam numa fila no aparelho e são enviados sozinhos
-       quando a internet volta. Cada registro leva um código único; o servidor ignora o mesmo código repetido,
-       então nada é gravado duas vezes. */
+  
+
   var API = window.__MAPOS_API__;
   var ESCRITA = /(Salvar|Enviar|Criar|Registrar|Responder|Marcar|Feit[ao]|Apagar|Publicar|Excluir|Remover|Atualizar|Concluir|Lancar|Entregar|Revisar|Anular|Aprovar|Recusar|Tratar|Confirmar|Justificar|Incluir|Retirar|Trocar|Definir|Alterar|Editar|Cadastrar|Matricular|Chamada|Ping|Acordo|Moderar|Desligar|Reabrir|Arquivar|Lido)/;
   var NUNCA_FILA = /^(centralEnviarCodigo|centralEntrar|solEnviarCodigo|campCodigo|sviCodigo|pulsoPing)$/;
@@ -6562,7 +6559,7 @@
     var h = '<div class="nums"><div class="num"><b>' + l.length + '</b><span>turmas na lista</span></div><div class="num"><b>' + tot.at + '</b><span>alunos ativos</span></div>' +
       '<div class="num"><b>' + tot.conf + '</b><span>a confirmar</span></div><div class="num"><b>' + tot.esp + '</b><span>lista de espera</span></div>' +
       '<div class="num"><b>' + tot.al + '</b><span>perto do limite de faltas</span></div></div><div id="ch-msg"></div>';
-    h += '<div class="botoes" style="align-items:flex-end">' + (d.criar ? '<button class="btn" id="ch-nova">Nova turma</button>' : '') +
+    h += '<div class="botoes" style="align-items:flex-end">' + (d.criar ? '<button class="btn" id="ch-nova">Nova turma</button><button class="btn claro" id="ch-imp">Importar planilha do Drive</button>' : '') +
       '<div style="min-width:180px"><label>Projeto</label><select id="ch-fp">' + haOpc(projs, F.proj, 'Todos') + '</select></div>' +
       '<div style="min-width:180px"><label>Situação</label><select id="ch-fs"><option value="abertas"' + (F.sit === 'abertas' ? ' selected' : '') + '>Em funcionamento</option><option value="todas"' + (F.sit === 'todas' ? ' selected' : '') + '>Todas</option>' +
       d.sitTurma.map(function (s) { return '<option' + (F.sit === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></div>' +
@@ -6579,6 +6576,7 @@
     $('ch-fs').onchange = function () { CH.filtro.sit = this.value; chLista(); };
     $('ch-fq').oninput = function () { CH.filtro.q = this.value; clearTimeout(CH.tq); CH.tq = setTimeout(function () { chLista(); var q = $('ch-fq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 400); };
     if ($('ch-nova')) $('ch-nova').onclick = function () { chTurmaForm(null, 'ch-form'); };
+    if ($('ch-imp')) $('ch-imp').onclick = function () { chImpTela(); };
     document.querySelectorAll('[data-chab]').forEach(function (b) { b.onclick = function () { chAbrir(b.getAttribute('data-chab')); }; });
   }
   function chTurmaForm(t, alvo) {
@@ -6691,11 +6689,20 @@
       r.matriculas.map(function (m) {
         return '<tr><td>' + esc(m.mat || '—') + '</td><td>' + esc(m.nome) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.whats) + '</td><td>' + esc(m.data) + '</td><td>' + chSelo(m.situacao) +
           '</td><td>' + (m.alerta ? '<span class="selo ruim">' + m.faltas + '</span>' : m.faltas) + '</td><td style="max-width:260px">' + esc(m.obs) + '</td><td>' +
-          (r.edita ? '<button class="btn pq claro" data-cmed="' + esc(m.id) + '">Editar</button>' + (m.situacao === 'Lista de espera' && m.email ? ' <button class="btn pq" data-cmav="' + esc(m.id) + '">Avisar da vaga</button>' : '') : '') + '</td></tr>';
+          (r.edita ? '<button class="btn pq claro" data-cmed="' + esc(m.id) + '">Editar</button>' + (r.outrasTurmas.length && ['Transferida', 'Desistiu', 'Concluiu'].indexOf(m.situacao) < 0 ? ' <select class="pq" style="width:auto;max-width:210px" data-cmmv="' + esc(m.id) + '"><option value="">Mover para outra turma…</option>' + r.outrasTurmas.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.nome) + '</option>'; }).join('') + '</select>' : '') + (m.situacao === 'Lista de espera' && m.email ? ' <button class="btn pq" data-cmav="' + esc(m.id) + '">Avisar da vaga</button>' : '') : '') + '</td></tr>';
       }), 'Nenhum aluno nesta turma.');
     $('ch-sec').innerHTML = h;
     if ($('cm-nova')) $('cm-nova').onclick = function () { chMatForm(null); };
     document.querySelectorAll('[data-cmed]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-cmed'); chMatForm(r.matriculas.filter(function (m) { return m.id === id; })[0]); }; });
+    document.querySelectorAll('[data-cmmv]').forEach(function (s) { s.onchange = function () {
+      if (!s.value) return; var m = r.matriculas.filter(function (x) { return x.id === s.getAttribute('data-cmmv'); })[0], o = r.outrasTurmas.filter(function (x) { return x.id === s.value; })[0];
+      if (!confirm('Mover ' + m.nome + ' para ' + o.nome + '? Nesta turma a matrícula fica como Transferida.')) { s.value = ''; return; }
+      s.disabled = true;
+      chamar('chMatSalvar', [S.email, S.token, CH.area, r.turma.id, { id: m.id, nome: m.nome, email: m.email, whats: m.whats, mat: m.mat, data: m.dataISO, situacao: 'Transferida', obs: m.obs, novaTurma: o.id }], function (z) {
+        s.disabled = false; if (!z.ok) { s.value = ''; return aviso($('ch-msg'), 'erro', z.erro); }
+        CH.aba = 'mat'; chAbrir(r.turma.id, ['ok', m.nome + ' foi para ' + o.nome + '.']);
+      });
+    }; });
     document.querySelectorAll('[data-cmav]').forEach(function (b) { b.onclick = function () {
       var m = r.matriculas.filter(function (x) { return x.id === b.getAttribute('data-cmav'); })[0];
       if (!confirm('Enviar e-mail para ' + m.nome + ' avisando que abriu uma vaga nesta turma? A resposta chega no seu e-mail.')) return;
@@ -6729,6 +6736,89 @@
         if (!z.ok) return aviso($('cm-res'), 'erro', z.erro);
         CH.aba = 'mat';
         chAbrir(r.turma.id, ['ok', 'Matrícula salva.' + (z.nova ? ' Aluno transferido (nova matrícula ' + z.nova + ').' : '') + (z.ofertas && z.ofertas.length ? ' A vaga foi oferecida para: ' + z.ofertas.map(function (o) { return o.nome + ' (' + o.aviso + ')'; }).join(', ') + '.' : '') + (z.vagaAberta ? ' Abriu uma vaga: há ' + z.espera + ' pessoa(s) na lista de espera. Use "Avisar da vaga".' : '')]);
+      });
+    };
+  }
+
+   
+  var CHI = null;
+  function chiN(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+  var CHI_CAMPOS = [['nome', 'Nome do aluno', /nome|aluno|participante/], ['email', 'E-mail', /mail/], ['whats', 'WhatsApp / telefone', /whats|tel|celular|fone|contato/], ['status', 'Status', /status|situa/]];
+  function chiTurmas() { return (CH.d.turmas || []).filter(function (t) { return t.edita && ['Finalizada', 'Cancelada'].indexOf(t.situacao) < 0; }); }
+  function chiTNome(t) { return [t.projeto, t.curso, t.turma].filter(Boolean).join(' · ') + (t.professor ? ' — ' + t.professor : ''); }
+  function chiSit(v) { var n = chiN(v); if (/cancel|desist/.test(n)) return 'Desistiu'; if (/recus|reprov|negad/.test(n)) return ''; if (/espera|fila/.test(n)) return 'Lista de espera'; if (/aprov|aceit|matric|confirmad|ativ/.test(n)) return 'Ativa'; return 'A confirmar'; }
+  function chiV(r, c) { return CHI.map[c] == null ? '' : (r.v[CHI.map[c]] || ''); }
+  function chiChave(r) { return CHI.sep.map(function (i) { return chiN(r.v[i]); }).join('|'); }
+  function chiSugerir(r) {
+    var txt = chiN(CHI.sep.map(function (i) { return r.v[i]; }).join(' ')), pal = txt.split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2 && !/^prof/.test(w); });
+    var best = '', sc = 0;
+    chiTurmas().forEach(function (t) {
+      var s = 0, pr = chiN(t.professor).split(/[^a-z0-9]+/), nm = chiN([t.curso, t.turma, t.nivel].join(' ')).split(/[^a-z0-9]+/);
+      if (pr.join('') && pal.some(function (w) { return pr.indexOf(w) >= 0; })) s += 4;
+      pal.forEach(function (w) { if (nm.indexOf(w) >= 0) s += 1; });
+      var n1 = (txt.match(/turma\s*(\d+)/) || [])[1]; if (n1 && new RegExp('turma\\s*' + n1 + '\\b').test(chiN(t.turma + ' ' + t.curso))) s += 3;
+      if (['Inscrições abertas', 'Em andamento'].indexOf(t.situacao) >= 0) s += 0.5;
+      if (s > sc) { sc = s; best = t.id; }
+    });
+    return sc >= 3 ? best : '';
+  }
+  function chImpTela() {
+    CHI = CHI || { link: '' };
+    $('ch-form').innerHTML = '<div class="card secao"><h2>Importar planilha do Google Drive</h2><p>Cole o link da planilha do formulário de inscrições. Um mesmo formulário pode ter várias turmas e professoras: o MAP OS separa por turma e você confere cada aluno antes de importar. A planilha precisa estar compartilhada com o seu e-mail.</p>' +
+      '<div class="botoes" style="align-items:flex-end"><div style="flex:1;min-width:260px"><label>Link da planilha</label><input type="text" id="chi-link" placeholder="https://docs.google.com/spreadsheets/d/..." value="' + esc(CHI.link || '') + '"></div><button class="btn" id="chi-ler">Ler planilha</button><button class="btn claro" id="chi-x">Fechar</button></div><div id="chi-msg"></div><div id="chi-corpo"></div></div>';
+    $('chi-x').onclick = function () { CHI = null; $('ch-form').innerHTML = ''; };
+    $('chi-ler').onclick = function () { chiLer(''); };
+    if (CHI.rows) chiDesenhar();
+  }
+  function chiLer(aba) {
+    var b = $('chi-ler'); CHI.link = $('chi-link').value.trim(); if (!CHI.link) return aviso($('chi-msg'), 'erro', 'Cole o link da planilha.');
+    b.disabled = true; aviso($('chi-msg'), 'ok', 'Lendo a planilha…');
+    chamar('chPlanilhaLer', [S.email, S.token, CH.area, CHI.link, aba || ''], function (r) {
+      b.disabled = false;
+      if (!r.ok) return aviso($('chi-msg'), 'erro', r.erro);
+      $('chi-msg').innerHTML = '';
+      CHI = { link: CHI.link, nome: r.nome, abas: r.abas, aba: r.aba, cols: r.cols, rows: r.rows, map: {}, grupos: {}, linha: {}, fora: {}, statusMap: {} };
+      CHI_CAMPOS.forEach(function (c) { var i = r.cols.findIndex(function (h, k) { return c[2].test(chiN(h)) && Object.keys(CHI.map).map(function (x) { return CHI.map[x]; }).indexOf(k) < 0; }); if (i >= 0) CHI.map[c[0]] = i; });
+      CHI.sep = r.cols.map(function (h, i) { return /prof|turma|nivel|idioma|curso|lingua/.test(chiN(h)) ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (!CHI.sep.length && CHI.map.status != null) CHI.sep = [CHI.map.status];
+      chiDesenhar();
+    });
+  }
+  function chiTurmaDe(r) { if (CHI.linha[r.l] !== undefined) return CHI.linha[r.l]; var k = chiChave(r); if (CHI.grupos[k] === undefined) CHI.grupos[k] = chiSugerir(r); return CHI.grupos[k]; }
+  function chiSitDe(r) { var s = chiV(r, 'status'); if (CHI.statusMap[s] === undefined) CHI.statusMap[s] = CHI.map.status == null ? 'Ativa' : chiSit(s); return CHI.statusMap[s]; }
+  function chiDesenhar() {
+    var TS = chiTurmas(), G = {}, usadas = ['nome', 'email', 'whats'].map(function (c) { return CHI.map[c]; });
+    CHI.rows.forEach(function (r) { var k = chiChave(r); (G[k] = G[k] || { r: r, n: 0 }).n++; chiTurmaDe(r); chiSitDe(r); });
+    var opT = function (sel) { return '<option value="">Não importar</option>' + TS.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === sel ? ' selected' : '') + '>' + esc(chiTNome(t)) + '</option>'; }).join(''); };
+    var opS = function (sel) { return '<option value="">Não importar</option>' + CH.d.sitMat.filter(function (s) { return s !== 'Transferida'; }).map(function (s) { return '<option' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); };
+    var h = '<h3 style="margin-top:14px">' + esc(CHI.nome) + '</h3>' + (CHI.abas.length > 1 ? '<label>Aba da planilha</label><select id="chi-aba">' + haOpc(CHI.abas, CHI.aba) + '</select>' : '') +
+      '<div class="duas">' + CHI_CAMPOS.map(function (c) { return '<div><label>' + c[1] + '</label><select data-chimap="' + c[0] + '"><option value="">— não tem —</option>' + CHI.cols.map(function (x, i) { return '<option value="' + i + '"' + (CHI.map[c[0]] === i ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>'; }).join('') + '</div>' +
+      '<h3 style="margin-top:14px">Como separar as turmas</h3><p>Marque as colunas que mostram de qual turma é cada aluno (professora, idioma, turma, nível ou o status, quando a turma está escrita nele).</p><div class="botoes">' +
+      CHI.cols.map(function (x, i) { return usadas.indexOf(i) >= 0 ? '' : '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:12px"><input type="checkbox" style="width:auto" data-chisep="' + i + '"' + (CHI.sep.indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(x) + '</label>'; }).join('') + '</div>' +
+      '<h3 style="margin-top:14px">Turma de cada grupo (' + Object.keys(G).length + ')</h3>' + (TS.length ? '' : '<div class="msg erro">Nenhuma turma aberta que você possa editar. Crie a turma primeiro em "Nova turma".</div>') +
+      haTab(['Na planilha', 'Alunos', 'Turma no MAP OS'], Object.keys(G).map(function (k) { var g = G[k]; return '<tr><td>' + esc(CHI.sep.map(function (i) { return g.r.v[i]; }).filter(Boolean).join(' · ') || 'sem turma indicada') + '</td><td>' + g.n + '</td><td><select data-chigr="' + esc(k) + '">' + opT(CHI.grupos[k]) + '</select></td></tr>'; }), '') +
+      (CHI.map.status != null ? '<h3 style="margin-top:14px">Status da planilha</h3><div class="duas">' + Object.keys(CHI.statusMap).map(function (s) { return '<div><label>"' + esc(s || '(vazio)') + '" vira</label><select data-chist="' + esc(s) + '">' + opS(CHI.statusMap[s]) + '</select></div>'; }).join('') + '</div>' : '') +
+      '<h3 style="margin-top:14px">Alunos (' + CHI.rows.length + ') — ajuste a turma de cada um ao lado, se precisar</h3>' +
+      haTab(['Linha', 'Nome', 'E-mail', 'Na planilha', 'Turma no MAP OS', 'Situação'], CHI.rows.map(function (r) {
+        return '<tr><td>' + r.l + '</td><td>' + esc(chiV(r, 'nome')) + '</td><td>' + esc(chiV(r, 'email')) + '</td><td><small>' + esc(CHI.sep.map(function (i) { return r.v[i]; }).filter(Boolean).join(' · ')) + '</small></td><td><select data-chili="' + r.l + '">' + opT(chiTurmaDe(r)) + '</select></td><td>' + (chiSitDe(r) ? chSelo(chiSitDe(r)) : '<small>não importa</small>') + '</td></tr>';
+      }), '') +
+      '<div class="botoes" style="margin-top:12px"><button class="btn" id="chi-ok">Importar alunos</button></div><div id="chi-res"></div>';
+    $('chi-corpo').innerHTML = h;
+    if ($('chi-aba')) $('chi-aba').onchange = function () { chiLer(this.value); };
+    document.querySelectorAll('[data-chimap]').forEach(function (s) { s.onchange = function () { CHI.map[s.getAttribute('data-chimap')] = s.value === '' ? null : +s.value; CHI.statusMap = {}; chiDesenhar(); }; });
+    document.querySelectorAll('[data-chisep]').forEach(function (s) { s.onchange = function () { var i = +s.getAttribute('data-chisep'); CHI.sep = CHI.sep.filter(function (x) { return x !== i; }); if (s.checked) CHI.sep.push(i); CHI.sep.sort(function (a, b) { return a - b; }); CHI.grupos = {}; CHI.linha = {}; chiDesenhar(); }; });
+    document.querySelectorAll('[data-chigr]').forEach(function (s) { s.onchange = function () { var k = s.getAttribute('data-chigr'); CHI.grupos[k] = s.value; CHI.rows.forEach(function (r) { if (chiChave(r) === k) delete CHI.linha[r.l]; }); chiDesenhar(); }; });
+    document.querySelectorAll('[data-chist]').forEach(function (s) { s.onchange = function () { CHI.statusMap[s.getAttribute('data-chist')] = s.value; chiDesenhar(); }; });
+    document.querySelectorAll('[data-chili]').forEach(function (s) { s.onchange = function () { CHI.linha[+s.getAttribute('data-chili')] = s.value; }; });
+    $('chi-ok').onclick = function () {
+      var L = CHI.rows.filter(function (r) { return chiTurmaDe(r) && chiSitDe(r); }).map(function (r) { return { turma: chiTurmaDe(r), nome: chiV(r, 'nome'), email: chiV(r, 'email'), whats: chiV(r, 'whats'), situacao: chiSitDe(r) }; });
+      if (!L.length) return aviso($('chi-res'), 'erro', 'Nenhum aluno com turma escolhida.');
+      if (!confirm('Importar ' + L.length + ' aluno(s) nas turmas escolhidas?')) return;
+      var b = this; b.disabled = true; aviso($('chi-res'), 'ok', 'Importando…');
+      chamar('chImportarLinhas', [S.email, S.token, CH.area, L, CHI.nome], function (z) {
+        b.disabled = false; if (!z.ok) return aviso($('chi-res'), 'erro', z.erro);
+        CHI = null; $('ch-form').innerHTML = '';
+        chTela(CH.area, CH.el, ['ok', 'Importação concluída: ' + z.novas + ' aluno(s) matriculado(s), ' + z.espera + ' na lista de espera, ' + z.jaEstava + ' já estavam na turma' + (z.semTurma ? ', ' + z.semTurma + ' sem turma' : '') + (z.erros ? ', ' + z.erros + ' com nome ou e-mail a corrigir' : '') + '.']);
       });
     };
   }
@@ -9146,8 +9236,8 @@
     if (FPJ.proj && FPJ.d && FPJ.area === area) return fpjDesenharProj();
     FPJ.chFixo = '';
     if (area === 'f-ea') return eaFrDesenhar();
-    // 20/12/2026: todas as frentes no modelo do Health Army, Educa Army e SOS Armys. Na frente ficam os botões gerais
-    // (o que a Gestão Geral precisa); conversas, planejamento, tarefas e relatórios ficam dentro de cada projeto (botão Projetos).
+    
+    
     var l = [];
     if (d.coord) l.push(['rel', 'Visão geral']);
     l.push(['projetos', 'Projetos']);
@@ -9623,9 +9713,8 @@
   .pu-home{border:1px solid var(--borda);background:#fff;border-radius:16px;padding:14px;margin-bottom:18px}
 </style>
 <script>
-  /* ===== Visão geral viva das áreas ("Pulso") · v1.0 20/12/2026 =====
-     Relógio, quem está online, último acesso de cada pessoa na área, semana de trabalho clicável,
-     relatórios semanais clicáveis, alertas do que está travando e números clicáveis. */
+  
+
   var PULSO = { area: 'geral', d: {}, sel: {}, timer: null, ping: null };
   var PU_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var PU_DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -9654,7 +9743,7 @@
     return '<div class="pu-relogio" data-pu-relogio><b>--:--</b><span></span>' + (onTxt ? '<div class="pu-on">' + onTxt + '</div>' : '') + '</div>';
   }
 
-  /* ----- Sinal de vida (online) ----- */
+   
   function puPing() {
     if (!S || !S.email || !S.token || document.visibilityState === 'hidden' || navigator.onLine === false) return;
     try { google.script.run.withSuccessHandler(function () {}).withFailureHandler(function () {}).pulsoPing(S.email, S.token, PULSO.area || 'geral'); } catch (e) {}
@@ -9662,8 +9751,8 @@
   function puArea(a) { if (PULSO.area !== a) { PULSO.area = a; setTimeout(puPing, 300); } }
   if (!PULSO.ping) { PULSO.ping = setInterval(puPing, 60000); setTimeout(puPing, 5000); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') puPing(); }); }
 
-  /* ----- Visão geral de uma área ----- */
-  // modo 'cheio': ocupa o container (frentes); modo 'topo': entra no alto de uma tela que já existe (Health Army, SOS, RH, setores).
+   
+  
   function pulsoTela(area, el, modo, forcar) {
     var alvo = typeof el === 'string' ? $(el) : el; if (!alvo) return;
     var box;
@@ -9789,20 +9878,20 @@
     if (typeof FR !== 'undefined' && FR.d && FR.d.frente && FR.d.frente.id === area) { FR.aba[area] = 'equipe'; EQ.aba = aba || 'equipe'; frDesenhar(); var x = $('fr-corpo'); if (x) x.scrollIntoView(); }
   }
 
-  /* ----- Ligações nas telas existentes ----- */
-  // Frentes e setores: o botão "Visão geral" passa a ser esta tela.
+   
+  
   frRel = function (area, el) { pulsoTela(area, el, 'cheio'); };
   var puTelaFrenteBase = telaFrente;
   telaFrente = function (area) { puArea(area); return puTelaFrenteBase.apply(this, arguments); };
-  // Health Army e SOS Armys: a visão geral viva entra no alto da Visão geral de cada um.
+  
   if (typeof haPainel === 'function') { var puHaBase = haPainel; haPainel = function () { puHaBase.apply(this, arguments); puArea('health-army'); pulsoTela('health-army', 'ha-corpo', 'topo'); }; }
   if (typeof sosPainel === 'function') { var puSosBase = sosPainel; sosPainel = function () { puSosBase.apply(this, arguments); puArea('sos-armys'); pulsoTela('sos-armys', 'ha-corpo', 'topo'); }; }
-  // RH e SAM: no Início do RH.
+  
   if (typeof mvrhInicio === 'function') { var puRhBase = mvrhInicio; mvrhInicio = function () { puRhBase.apply(this, arguments); if (typeof MVRH !== 'undefined' && MVRH.sec !== 'inicio') return; puArea('rh-sam'); setTimeout(function () { pulsoTela('rh-sam', 'mvrh-corpo', 'topo'); }, 0); }; }
-  // Porta JOD e demais setores da tela de área.
+  
   if (typeof telaArea === 'function') { var puAreaBase = telaArea; window.telaArea = telaArea = function (area) { puArea(area); return puAreaBase.apply(this, arguments); }; }
-  // Setores (Porta JOD, Financeiro, Administrativo, Comunicação, Jurídico, Comercial): a visão geral fica fixa no alto da tela,
-  // abaixo do título, e volta sozinha se a tela for redesenhada (antes aparecia e sumia quando a área terminava de carregar).
+  
+  
   var PU_SETORES = { 'porta-jod': 1, 'financeiro': 1, 'f-administrativo': 1, 'f-marketing-comunicacao': 1, 'f-juridico': 1, 'f-comercial': 1 };
   PULSO.fixo = ''; PULSO.carga = {};
   function puCarregar(area, forcar) {
@@ -9819,7 +9908,7 @@
   function puColocarFixo() {
     var area = PULSO.fixo, c = $('conteudo'); if (!area || !c) return;
     if (c.querySelector('.pu-fixo[data-area="' + area + '"]')) return;
-    if (!c.querySelector('h1') && !c.querySelector('.mv-banner')) return; // a tela ainda está carregando
+    if (!c.querySelector('h1') && !c.querySelector('.mv-banner')) return; 
     var w = document.createElement('div'); w.className = 'pu-fixo'; w.setAttribute('data-area', area); w.style.margin = '0 0 18px';
     w.innerHTML = '<div class="pu-box card"></div>';
     var kids = [].slice.call(c.children), ref = null, i = -1;
@@ -9852,7 +9941,7 @@
   }
   if (typeof telaHA === 'function') { var puTelaHaBase = telaHA; telaHA = function () { puArea('health-army'); return puTelaHaBase.apply(this, arguments); }; }
   if (typeof telaSOS === 'function') { var puTelaSosBase = telaSOS; telaSOS = function () { puArea('sos-armys'); return puTelaSosBase.apply(this, arguments); }; }
-  // Equipe e demandas: "Minha semana" é lida só quando a aba é aberta (a tela abre bem mais rápido).
+  
   if (typeof eqdMinhaSemana === 'function') {
     var puMinhaBase = eqdMinhaSemana;
     eqdMinhaSemana = function () {
@@ -9861,7 +9950,7 @@
       chamar('eqdSemanaMinha', [S.email, S.token, EQ.area], function (r) { if (!r.ok) { $('eqd-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; } EQ.d.semana = r.semana; if (EQ.aba === 'minha') puMinhaBase(); });
     };
   }
-  // Início da Gestão Geral: quem está online agora em todo o MAP OS, quem entrou hoje e os alertas de todas as áreas.
+  
   if (typeof telaInicio === 'function') {
     var puInicioBase = telaInicio;
     window.telaInicio = telaInicio = function () {
@@ -9900,8 +9989,8 @@
   .cad-at button b{display:block;color:var(--roxo-escuro)}.cad-at button small{color:var(--texto-suave)}
 </style>
 <script>
-  /* ===== Cadastros da Gestão · v1.0 20/12/2026 =====
-     Projetos do Catálogo e acessos ao MAP OS num lugar só, sem abrir planilhas. Só a Gestão Geral. */
+  
+
   var CAD = { aba: 'projetos', p: null, a: null, fp: '', qp: '', sp: 'ativos', qa: '', sa: 'Ativo', ed: null };
   function cadTela() {
     var c = $('conteudo');
@@ -9916,7 +10005,7 @@
   function cadAviso(tipo, txt) { var m = $('cad-msg'); if (m) { m.innerHTML = '<div class="msg ' + tipo + '">' + esc(txt) + '</div>'; setTimeout(function () { if (m) m.innerHTML = ''; }, 6000); } }
   function cadOpts(l, sel) { return l.map(function (x) { return '<option' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
 
-  /* ----- Projetos ----- */
+   
   function cadProjetos(recarregar) {
     var el = $('cad-corpo');
     if (!CAD.p || recarregar) {
@@ -9986,7 +10075,7 @@
     };
   }
 
-  /* ----- Acessos ----- */
+   
   function cadAcessos(recarregar) {
     var el = $('cad-corpo');
     if (!CAD.a || recarregar) {
@@ -10045,7 +10134,7 @@
     };
   }
 
-  /* ----- Equipes de cada área (atalhos para os cadastros que já existem nas áreas) ----- */
+   
   function cadEquipes() {
     var it = [
       ['area:health-army', 'Health Army', 'Equipe, profissionais e acessos são cadastrados dentro da área do Health Army.'],
@@ -10061,7 +10150,7 @@
     $('cad-corpo').querySelectorAll('[data-cadir]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cadir'); if (/^area:f-|^area:army-world/.test(v) && typeof FR !== 'undefined') { FR.aba = FR.aba || {}; FR.aba[v.slice(5)] = 'equipe'; } ir(v); }; });
   }
 
-  /* ----- Menu e rota ----- */
+   
   if (typeof mvMenu === 'function') {
     var cadMenuBase = mvMenu;
     mvMenu = function (r) {
@@ -10082,18 +10171,17 @@
       CAD.ed = null; cadTela();
     };
   }
-</script>
-<footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
+</script><footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
 <script>
 (function () {
-  /* MAP OS: aplicativo (PWA), funcionamento sem internet e aviso de envio pendente (20/12/2026). */
+   
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(function (reg) {
       try { reg.update(); } catch (e) {}
     }).catch(function () {});
     var recarregou = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      // Nova versão publicada: a próxima abertura já usa a versão nova; não recarrega no meio do trabalho.
+      
       if (recarregou) return; recarregou = true;
     });
   }
