@@ -4623,7 +4623,7 @@
     c.querySelectorAll('[data-rp]').forEach(function (b) { b.onclick = function () {
       var k = b.getAttribute('data-rp'); b.disabled = true;
       chamar('rhPedidoSalvar', [S.email, S.token, k, { status: $('rp-s-' + k).value, publicar: $('rp-p-' + k).value, area: $('rp-a-' + k).value, caminho: $('rp-c-' + k).value, nota: $('rp-n-' + k).value }],
-        function (r) { b.disabled = false; if (!r.ok) return rhMsg('erro', r.erro); rhMsg('ok', 'Pedido ' + k + ' atualizado.'); });
+        function (r) { b.disabled = false; if (!r.ok) return rhMsg('erro', r.erro); rhRecarregar('Pedido ' + k + ' atualizado.'); });
     }; });
   }
 
@@ -4635,12 +4635,12 @@
     c.innerHTML = '<div class="botoes"><select id="rc-f" style="max-width:220px"><option value="">Em aberto</option><option value="todas">Todas</option></select>' +
       '<input type="text" id="rc-b" placeholder="Buscar nome, e-mail ou vaga" style="max-width:280px" value="' + esc(RH.busca) + '"></div>' +
       (l.length ? l.slice(0, 200).map(function (x) {
-        return '<details class="pend"><summary>' + esc(x.nome) + ' · ' + esc(x.vaga) + ' <span class="selo">' + esc(x.situacao) + '</span></summary>' +
+        return '<details class="pend"><summary>' + esc(x.nome) + ' · ' + esc(x.vaga) + ' <span class="selo">' + esc(x.situacao) + '</span>' + (x.jaEquipe ? ' <span class="selo ok">Já está na equipe: ' + esc(x.jaEquipe) + '</span>' : '') + '</summary>' +
           '<p style="font-size:13px">' + esc(x.data) + ' · ' + esc(x.codigo) + (x.matricula ? ' · matrícula ' + esc(x.matricula) : '') + '<br>E-mail: ' + esc(x.email) + ' · WhatsApp: ' + esc(x.whatsapp) + ' · ' + esc(x.estado) +
           (x.menor === 'Sim' ? ' · <b>menor de idade</b>' : '') + '<br>Destino: ' + esc(x.destino) + '<br>Experiência: ' + esc(x.nivel) + ' · Turnos: ' + esc(x.turnos) + (x.viagem ? ' · Viagens: ' + esc(x.viagem) : '') +
           (x.detalhe ? '<br>' + esc(x.detalhe) : '') + '</p><div class="duas"><div><label>Situação</label><select id="rc-s-' + x.linha + '">' + rhOpc(d.situacoesCand, x.situacao) + '</select></div><div>' +
           rhIn('rc-o-' + x.linha, 'Observação interna', x.obs) + '</div></div><div class="botoes" style="margin-top:8px"><button class="btn pq claro" data-rcs="' + x.linha + '">Salvar situação</button>' +
-          '<button class="btn pq" data-rco="' + x.linha + '">Agendar entrevista (onboarding)</button><button class="btn pq claro" data-rcc="' + x.linha + '">Aprovar e iniciar contratação direto</button></div></details>';
+          '<button class="btn pq" data-rco="' + x.linha + '">Agendar entrevista (onboarding)</button><button class="btn pq claro" data-rcc="' + x.linha + '">Aprovar e iniciar contratação direto</button>' + (d.gestao ? '<button class="btn pq claro" data-rcx="' + x.linha + '">Excluir candidatura</button>' : '') + '</div></details>';
       }).join('') : '<p class="vazio">Nenhuma candidatura nesta lista.</p>') + '<div id="rc-form"></div>';
     $('rc-f').value = RH.filtro;
     $('rc-f').onchange = function () { RH.filtro = this.value; rhCands(); };
@@ -4648,17 +4648,17 @@
     var achar = function (n) { return d.candidaturas.filter(function (x) { return x.linha === n; })[0]; };
     c.querySelectorAll('[data-rcs]').forEach(function (b) { b.onclick = function () {
       var x = achar(+b.getAttribute('data-rcs'));
-      chamar('rhCandSalvar', [S.email, S.token, x.linha, x.codigo, { situacao: $('rc-s-' + x.linha).value, obs: $('rc-o-' + x.linha).value }], function (r) { if (!r.ok) return rhMsg('erro', r.erro); rhMsg('ok', 'Situação salva.'); x.situacao = $('rc-s-' + x.linha).value; });
+      chamar('rhCandSalvar', [S.email, S.token, x.linha, x.codigo, { situacao: $('rc-s-' + x.linha).value, obs: $('rc-o-' + x.linha).value }], function (r) { if (!r.ok) return rhMsg('erro', r.erro); rhRecarregar('Situação salva.'); });
     }; });
     c.querySelectorAll('[data-rcc]').forEach(function (b) { b.onclick = function () { rhContratoForm(achar(+b.getAttribute('data-rcc'))); }; });
+    c.querySelectorAll('[data-rcx]').forEach(function (b) { b.onclick = function () { var x = achar(+b.getAttribute('data-rcx')); if (!confirm('Excluir a candidatura de ' + x.nome + ' (' + x.codigo + ')? Ela sai da lista e fica guardada como Arquivo histórico.')) return; b.disabled = true; chamar('rhCandExcluir', [S.email, S.token, x.linha, x.codigo], function (r) { b.disabled = false; if (!r.ok) return rhMsg('erro', r.erro); rhRecarregar('Candidatura retirada da lista.'); }); }; });
     c.querySelectorAll('[data-rco]').forEach(function (b) { b.onclick = function () {
       var x = achar(+b.getAttribute('data-rco'));
-      if (!confirm('Abrir o onboarding de ' + x.nome + '? A entrevista é agendada em RH e SAM > Onboarding e trilha.')) return;
       b.disabled = true;
       chamar('onbIniciar', [S.email, S.token, { nome: x.nome, email: x.email, whatsapp: x.whatsapp, matricula: x.matricula, funcao: String(x.vaga || '').replace(/\s*\([^)]*\)\s*$/, ''),
         projeto: String(x.destino || '').split(' · ')[1] || '', candidatura: x.codigo, candidaturaLinha: x.linha }], function (r) {
-        b.disabled = false; if (!r.ok) return rhMsg('erro', r.erro);
-        rhMsg('ok', 'Onboarding ' + r.id + ' aberto. Agende a entrevista na aba "Onboarding e trilha".');
+        b.disabled = false; if (!r.ok && !/já tem um onboarding/.test(r.erro || '')) return rhMsg('erro', r.erro);
+        rhIrOnboarding(x.email);
       });
     }; });
   }
@@ -4807,6 +4807,35 @@
       }; });
     });
   }
+
+   
+  function rhRecarregar(txt) { chamar('rhDados', [S.email, S.token], function (r) { if (r && r.ok && r.pode) { RH.d = r; rhDesenhar(); } if (txt) rhMsg('ok', txt); }); }
+  function rhIrOnboarding(email) {
+    if (typeof ON !== 'undefined') ON.foco = String(email || '').toLowerCase().trim();
+    if (typeof MVRH !== 'undefined' && MVRH.ativo && typeof mvrhIr === 'function') return mvrhIr('onb');
+    rhMsg('ok', 'Onboarding aberto. Agende a entrevista em RH e SAM › Onboarding e trilha.');
+  }
+  var rhContrBase = rhContr;
+  rhContr = function () {
+    rhContrBase.apply(this, arguments);
+    var d = RH.d, c = $('rh-corpo'); if (!d || !c) return;
+    var pend = (d.contratacoes || []).filter(function (x) { return x.c33 === 'Aguardando representante (gov.br)'; });
+    if (!pend.length) return;
+    var box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'margin-bottom:14px;background:#fff8e6;border-color:#f2c46d';
+    box.innerHTML = '<h2 style="margin-top:0">Assinaturas da representante (' + pend.length + ')</h2><p style="font-size:13px">Estes documentos já foram assinados pela pessoa e esperam só a assinatura da representante do MAP pelo gov.br. Envie todos de uma vez pelo WhatsApp: ela abre cada link, assina no gov.br e devolve. Ela também recebe um lembrete por e-mail todo dia. Quando o documento voltar assinado, use "Registrar documento assinado" no contrato.</p>' +
+      '<ul style="font-size:13px;margin:6px 0 10px">' + pend.map(function (x) { return '<li><b>' + esc(x.c5) + '</b> · ' + esc(x.c10) + ' · ' + esc(x.c9) + (x.c50 ? ' <small>(enviado em ' + esc(x.c50) + ')</small>' : '') + '</li>'; }).join('') + '</ul>' +
+      '<div class="botoes"><button class="btn" id="rep-zap">Enviar tudo pelo WhatsApp</button><button class="btn claro" id="rep-copiar">Copiar a mensagem</button></div><div id="rep-msg"></div>';
+    c.insertBefore(box, c.firstChild);
+    var montar = function (cb) {
+      chamar('rhRepPacote', [S.email, S.token], function (r) {
+        if (!r.ok) return aviso($('rep-msg'), 'erro', r.erro);
+        cb('Olá, Letícia! Seguem os documentos do MAP que esperam a sua assinatura pelo gov.br (assinador.iti.br). Abra cada link, baixe o PDF, assine no gov.br e me devolva o arquivo assinado:\n\n' +
+          r.lista.map(function (x, i) { return (i + 1) + '. ' + x.nome + ' (' + x.funcao + ') – ' + x.link; }).join('\n') + '\n\nObrigada!');
+      });
+    };
+    $('rep-zap').onclick = function () { var b = this; b.disabled = true; montar(function (t) { b.disabled = false; window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }); };
+    $('rep-copiar').onclick = function () { var b = this; b.disabled = true; montar(function (t) { b.disabled = false; try { navigator.clipboard.writeText(t); aviso($('rep-msg'), 'ok', 'Mensagem copiada. Cole no WhatsApp da Letícia.'); } catch (e) { aviso($('rep-msg'), 'erro', 'Não foi possível copiar.'); } }); };
+  };
 </script>
 <script>
    
@@ -5061,6 +5090,21 @@
       };
     });
   }
+
+   
+  var onbPessoasBase = onbPessoas;
+  onbPessoas = function () {
+    var r = onbPessoasBase.apply(this, arguments);
+    if (ON.foco && ON.d && ON.d.lista) {
+      var em = ON.foco; ON.foco = '';
+      var x = ON.d.lista.filter(function (o) { return String(o.c6 || '').toLowerCase().trim() === em && (ON.d.fim || []).indexOf(o.c12) < 0; })[0];
+      if (x) setTimeout(function () {
+        if (['Entrevista a agendar', 'Entrevista agendada'].indexOf(x.c12) >= 0) onbFormEntrevista(x);
+        var b = document.querySelector('[data-onent="' + x.c0 + '"],[data-onres="' + x.c0 + '"],[data-onct="' + x.c0 + '"]'); if (b) b.scrollIntoView({ block: 'center' });
+      }, 60);
+    }
+    return r;
+  };
 </script>
 <script>
    
@@ -9824,6 +9868,7 @@
     var ta = box.querySelector('[data-pu-todosal]'); if (ta) ta.onclick = function () { sel.todosAl = true; puDesenhar(area, box, modo); };
     var eq = box.querySelector('[data-pu-eq]'); if (eq) eq.onclick = function () { puIrEquipe(area); };
     var hb = box.querySelector('[data-pu-hist]'); if (hb) hb.onclick = function () { puHistorico(area, hb.getAttribute('data-pu-hist')); };
+    var fb = box.querySelector('[data-pu-fora]'); if (fb) fb.onclick = function () { var em = fb.getAttribute('data-pu-fora'); if (!confirm('Retirar ' + em + ' desta lista? Use para cadastro duplicado ou de quem não é desta equipe. Os registros de trabalho continuam guardados.')) return; fb.disabled = true; chamar('pulsoRetirar', [S.email, S.token, area, em], function (r) { fb.disabled = false; if (!r.ok) return alert(r.erro); var at = box.querySelector('[data-pu-atual]'); if (at) at.click(); }); };
   }
   function puDetalhe(area, p) {
     var s = p.semana, ac = Object.keys(s.acoes || {}).sort();
@@ -9835,7 +9880,7 @@
       (s.entregues.length ? '<p style="margin:0 0 6px"><b>Demandas entregues:</b> ' + esc(s.entregues.join('; ')) + '</p>' : '') +
       (s.pendentes.length ? '<p style="margin:0 0 6px;color:var(--vermelho)"><b>Demandas vencidas sem entrega:</b> ' + esc(s.pendentes.join('; ')) + '</p>' : '') +
       (p.semanaPassada ? '<p class="pu-mini">Semana passada: ' + p.semanaPassada.diasAcesso + ' dia(s) com acesso e ' + p.semanaPassada.total + ' registro(s).</p>' : '') +
-      '<button class="btn pq" data-pu-hist="' + esc(p.email) + '">Ver o histórico de trabalho (últimas semanas)</button><div id="pu-hist-' + area + '"></div>';
+      '<button class="btn pq" data-pu-hist="' + esc(p.email) + '">Ver o histórico de trabalho (últimas semanas)</button>' + (S.dados && S.dados.gestao ? ' <button class="btn pq claro" data-pu-fora="' + esc(p.email) + '">Retirar desta lista (duplicada ou não é desta equipe)</button>' : '') + '<div id="pu-hist-' + area + '"></div>';
   }
   function puHistorico(area, email) {
     var el = $('pu-hist-' + area); if (!el) return;
