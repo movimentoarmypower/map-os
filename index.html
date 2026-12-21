@@ -3986,7 +3986,7 @@
           '<td style="font-size:13px">' + (k ? 'No MAP: ' + esc(k.entradaMAP || '?') + '<br>Na equipe: ' + esc(k.equipeDesde || p.entrou || '?') + (k.ultimoDeslig && k.passagemAtual && k.passagemAtual !== k.equipeDesde ? '<br><small>voltou em ' + esc(k.passagemAtual) + '</small>' : '') : '<small style="color:var(--amarelo)">não achada no cadastro</small>') + '</td><td>' + eqdSelo(p.situacao) + '</td>' +
           '<td style="font-size:13px">' + p.abertas + ' aberta(s)' + (p.atrasadas ? ' · <b style="color:var(--vermelho)">' + p.atrasadas + ' atrasada(s)</b>' : '') + (p.aguardando ? '<br>' + p.aguardando + ' para revisar' : '') + '<br>' + p.noPrazo + ' aprovada(s)</td>' +
           '<td>' + (p.faltas ? '<b style="color:var(--vermelho)">' + p.faltas + '</b>' : '0') + ' de ' + d.limiteFaltas + (p.sugerirDeslig ? (d.podeDesligar ? '<br><button class="btn pq" data-eqdes="' + esc(p.email) + '">Abrir desligamento</button>' : '<br><small style="color:var(--vermelho)">Limite atingido: aguarda o RH</small>') : '') + '</td>' +
-          '<td style="white-space:nowrap">' + ((k && k.mat) || p.mat ? '<button class="btn pq claro" data-eqfi="' + esc((k && k.mat) || p.mat) + '">Ficha</button> ' : '') + '<button class="btn pq claro" data-eqed="' + esc(p.email) + '">Editar</button> <button class="btn pq" data-eqnd="' + esc(p.email) + '">Nova demanda</button></td></tr>';
+          '<td style="white-space:nowrap">' + ((k && k.mat) || p.mat ? '<button class="btn pq claro" data-eqfi="' + esc((k && k.mat) || p.mat) + '">Ficha</button> ' : '') + '<button class="btn pq claro" data-eqed="' + esc(p.email) + '">Editar</button> <button class="btn pq" data-eqnd="' + esc(p.email) + '">Nova demanda</button>' + (d.podeDesligar ? ' <button class="btn pq claro" data-eqrt="' + esc(p.email) + '">Retirar da lista</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="vazio">Ninguém na lista ainda. Use "Trazer da aba Acessos" ou "Incluir pessoa".</p>');
     $('eqd-nova-p').onclick = function () { eqdFormPessoa(null); };
     $('eqd-imp').onclick = function () {
@@ -4004,6 +4004,7 @@
     c.querySelectorAll('[data-eqfi]').forEach(function (b) { b.onclick = function () { ficIr(b.getAttribute('data-eqfi')); }; });
     c.querySelectorAll('[data-eqed]').forEach(function (b) { b.onclick = function () { eqdFormPessoa(d.equipe.filter(function (p) { return p.email === b.getAttribute('data-eqed'); })[0]); }; });
     c.querySelectorAll('[data-eqnd]').forEach(function (b) { b.onclick = function () { eqdFormDemanda(null, b.getAttribute('data-eqnd')); }; });
+    c.querySelectorAll('[data-eqrt]').forEach(function (b) { b.onclick = function () { eqdRetirarForm(d.equipe.filter(function (p) { return p.email === b.getAttribute('data-eqrt'); })[0]); }; });
   }
   function eqdFormPessoa(p) {
     var d = EQ.d, f = $('eqd-form');
@@ -4127,6 +4128,24 @@
 </script>
 <script>
    
+  function eqdRetirarForm(p) {
+    var f = $('eqd-form'); if (!p || !f) return;
+    f.innerHTML = '<div class="card" style="margin:12px 0;background:#faf7fc"><h2>Retirar ' + esc(p.nome) + ' da lista</h2><p style="font-size:14px">' + esc(p.email) + ' · ' + esc(p.funcao) + ' · ' + esc(p.situacao) + '</p>' +
+      '<p style="font-size:13px;color:var(--texto-suave)">A pessoa sai desta lista, perde o acesso a esta área e deixa de receber cobrança de relatório e faltas desta equipe. Os botões "Trazer" não a colocam de volta. O histórico fica guardado.</p>' +
+      '<div class="botoes"><button class="btn pq" data-eqrtok="saiu">Saiu do MAP (sai de todas as listas)</button><button class="btn pq claro" data-eqrtok="dup">Cadastro duplicado ou não é desta equipe</button><button class="btn pq claro" id="eqrt-x">Cancelar</button></div></div>';
+    $('eqrt-x').onclick = function () { f.innerHTML = ''; };
+    f.querySelectorAll('[data-eqrtok]').forEach(function (b) { b.onclick = function () {
+      var tipo = b.getAttribute('data-eqrtok'); f.querySelectorAll('button').forEach(function (x) { x.disabled = true; }); b.textContent = 'Retirando...';
+      chamar('eqdRetirar', [S.email, S.token, EQ.area, p.email, tipo], function (r) {
+        if (!r.ok) { f.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); return eqdMsg('erro', r.erro); }
+        f.innerHTML = ''; eqdRecarregar(p.nome + ' saiu da lista' + (tipo === 'saiu' ? ' e ficou como Desligada na ficha.' : '.'));
+      });
+    }; });
+    f.scrollIntoView({ block: 'nearest' });
+  }
+</script>
+<script>
+   
   var PR = { d: null, aba: 'cadastro', busca: '', filtro: 'todos', ed: '' };
   function telaPresenca(alvo) {
     $(alvo || 'conteudo').innerHTML = (alvo ? '<p style="font-size:13px;color:var(--texto-suave)">' : '<h1>Presença da equipe</h1><p class="sub-tit">') + 'Voluntários, parceiros e profissionais com vínculo ativo, com os dias e horários de trabalho. O sistema confere a presença nesses dias. A ficha completa de cada pessoa fica em RH e SAM › Ficha da pessoa.</p><div id="pr-area"><p class="carregando">Carregando o cadastro da equipe...</p></div>';
@@ -4145,7 +4164,7 @@
     var lim = d.pessoas.filter(function (p) { return p.faltas >= d.limite && !p.pedido; }).length;
     var abas = [['cadastro', 'Cadastro e dias de trabalho'], ['ausencias', 'Ausências' + (pend ? ' (' + pend + ')' : '')], ['faltas', 'Faltas' + (lim ? ' (' + lim + ')' : '')]];
     if (d.gestao) abas.push(['alertas', 'Alertas']);
-    $('pr-area').innerHTML = (!d.config.ligado ? '<div class="msg erro" style="display:block">Os alertas de ausência estão <b>desligados</b>. ' + (d.gestao ? 'Confira os dias de trabalho e ligue na aba Alertas.' : 'A Gestão Geral liga quando os dias de trabalho estiverem conferidos.') + '</div>' : '') +
+    $('pr-area').innerHTML = (!d.config.ligado ? '<div class="msg erro" style="display:block">Os alertas de ausência estão <b>desligados</b>. ' + (d.gestao ? 'Para ligar, clique no botão <b>Alertas</b> logo abaixo e marque "Alertas de ausência ligados". Ligue só depois de limpar a lista e de as pessoas registrarem os dias: só recebe alerta quem tem dias registrados.' : 'A Gestão Geral liga quando os dias de trabalho estiverem conferidos.') + '</div>' : '') +
       '<div class="botoes">' + abas.map(function (a) { return '<button class="btn pq ' + (PR.aba === a[0] ? '' : 'claro') + '" data-praba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div id="pr-msg"></div><div id="pr-corpo"></div>';
     document.querySelectorAll('[data-praba]').forEach(function (b) { b.onclick = function () { PR.aba = b.getAttribute('data-praba'); PR.ed = ''; prDesenhar(); }; });
     ({ cadastro: prCadastro, ausencias: prAusencias, faltas: prFaltas, alertas: prAlertas })[PR.aba]();
@@ -4165,18 +4184,19 @@
     $('pr-corpo').innerHTML = '<div class="card secao"><div class="duas"><div><label>Buscar (nome, matrícula, projeto, função)</label><input type="text" id="pr-busca" value="' + esc(PR.busca) + '"></div>' +
       '<div><label>Mostrar</label><select id="pr-fil"><option value="todos">Todos (' + d.pessoas.length + ')</option><option value="equipe">Equipe e voluntários</option><option value="parceria">Parceiros e profissionais</option><option value="semdias">Sem dias registrados (' + sem + ')</option></select></div></div>' +
       '<p style="font-size:13px;color:var(--texto-suave)">Os dias vêm do contrato (dias e turnos marcados pela pessoa). Clique em "Dias de trabalho" para ajustar dia por dia, com turno e hora. ' +
-      'Quem está sem dias registrados não recebe alerta de ausência.</p><div id="pr-ed"></div>' +
+      'Quem está sem dias registrados não recebe alerta de ausência.</p>' + (d.rh ? '<div class="card" style="background:#faf7fc;margin:8px 0;padding:10px"><b>Ações em grupo</b> <small style="display:inline;color:var(--texto-suave)">· marque as pessoas na lista (caixinha ao lado do nome)</small><div class="botoes" style="margin-top:6px"><button class="btn pq claro" id="pr-todas">Marcar todas desta lista</button><button class="btn pq claro" id="pr-nenhuma">Desmarcar</button><button class="btn pq" id="pr-lcob">Pedir registro dos dias (e-mail)</button><button class="btn pq claro" id="pr-lfora">Não fazem mais parte do MAP</button></div><div id="pr-lote-conf"></div></div>' : '') + '<div id="pr-ed"></div>' +
       (l.length ? '<div class="tab-wrap"><table><thead><tr><th>Pessoa</th><th>Vínculo e projeto</th><th>Dias de trabalho</th><th>Faltas</th><th></th></tr></thead><tbody>' + l.slice(0, 300).map(function (p) {
-        return '<tr><td><b>' + esc(p.nome) + '</b><br><small>' + esc(p.mat) + (p.email ? ' · ' + esc(p.email) : ' · <span style="color:var(--vermelho)">sem e-mail</span>') + (p.inicio ? '<br>desde ' + esc(p.inicio) : '') + '</small></td>' +
+        return '<tr><td>' + (d.rh ? '<input type="checkbox" data-prsel="' + esc(p.mat) + '" style="width:18px;height:18px;vertical-align:middle;margin-right:6px">' : '') + '<b>' + esc(p.nome) + '</b><br><small>' + esc(p.mat) + (p.email ? ' · ' + esc(p.email) : ' · <span style="color:var(--vermelho)">sem e-mail</span>') + (p.inicio ? '<br>desde ' + esc(p.inicio) : '') + '</small></td>' +
           '<td style="font-size:13px">' + p.vinculos.map(function (v) { return esc(v.vinculo) + ' · ' + esc(v.projeto || 'sem projeto') + '<br><small>' + esc(v.funcao) + '</small>'; }).join('<br>') + '</td>' +
           '<td style="font-size:13px">' + prDiasTxt(p) + (p.origem ? '<br><small>' + esc(p.origem) + '</small>' : '') + (!Object.keys(p.dias).length && p.candidatura ? '<br><small>Na candidatura: ' + esc(p.candidatura) + '</small>' : '') + (!p.acompanhar ? '<br><span class="selo">não acompanhar</span>' : '') + (p.situacao ? '<br><span class="selo">' + esc(p.situacao) + '</span>' : '') + '</td>' +
           '<td>' + (p.faltas ? '<b style="color:var(--vermelho)">' + p.faltas + '</b>' : '0') + ' de ' + d.limite + '</td>' +
-          '<td><button class="btn pq claro" data-pred="' + esc(p.mat) + '">Dias de trabalho</button></td></tr>';
+          '<td style="white-space:nowrap"><button class="btn pq claro" data-pred="' + esc(p.mat) + '">Dias de trabalho</button>' + (d.rh ? (!Object.keys(p.dias).length && p.email ? '<br><button class="btn pq claro" data-prcob="' + esc(p.mat) + '">' + (p.cobrado ? 'Pedir de novo' : 'Pedir registro por e-mail') + '</button>' : '') + '<br><button class="btn pq claro" data-prfora="' + esc(p.mat) + '">Não faz mais parte</button>' : '') + (p.cobrado ? '<br><small>Pedido: ' + esc(p.cobrado) + '</small>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' + (l.length > 300 ? '<p class="vazio">Mostrando 300 de ' + l.length + '. Use a busca.</p>' : '') : '<p class="vazio">Ninguém encontrado.</p>') + '</div>';
     $('pr-fil').value = PR.filtro;
     $('pr-fil').onchange = function () { PR.filtro = this.value; prCadastro(); };
     var t; $('pr-busca').oninput = function () { var v = this.value; clearTimeout(t); t = setTimeout(function () { PR.busca = v; prCadastro(); var b = $('pr-busca'); b.focus(); b.setSelectionRange(v.length, v.length); }, 350); };
     document.querySelectorAll('[data-pred]').forEach(function (b) { b.onclick = function () { prEditor(b.getAttribute('data-pred')); }; });
+    prLigarAcoes();
   }
   function prEditor(mat) {
     var d = PR.d, p = d.pessoas.filter(function (x) { return x.mat === mat; })[0], box = $('pr-ed');
@@ -4254,6 +4274,44 @@
       '<div class="botoes"><button class="btn" id="pa-ok">Salvar</button></div></div>';
     $('pa-ok').onclick = function () { var b = this; b.disabled = true;
       chamar('preConfigSalvar', [S.email, S.token, { ligado: $('pa-lig').checked, prazo: $('pa-prazo').value }], function (r) { b.disabled = false; if (!r.ok) return prMsg('erro', r.erro); prRecarregar('Configuração salva.'); }); };
+  }
+</script>
+<script>
+   
+  function prSelecionadas() { return [].slice.call(document.querySelectorAll('[data-prsel]:checked')).map(function (c) { return c.getAttribute('data-prsel'); }); }
+  function prCobrar(mats, b) {
+    if (!mats.length) return prMsg('erro', 'Marque pelo menos uma pessoa.');
+    var t = b.textContent; b.disabled = true; b.textContent = 'Enviando...';
+    chamar('preCobrarDias', [S.email, S.token, mats], function (r) {
+      b.disabled = false; b.textContent = t; if (!r.ok) return prMsg('erro', r.erro);
+      prRecarregar(r.fila + ' pedido(s) registrado(s). ' + r.enviados + ' e-mail(s) enviado(s) agora' +
+        (r.restam ? '. ' + r.restam + ' ficam na fila e saem sozinhos nos próximos dias, às 8h (limite diário de e-mails da conta do MAP)' : '') +
+        (r.semEmail ? '. ' + r.semEmail + ' pessoa(s) sem e-mail no cadastro.' : '.'));
+    });
+  }
+  function prFora(mats, box) {
+    if (!mats.length) return prMsg('erro', 'Marque pelo menos uma pessoa.');
+    var nomes = mats.slice(0, 5).map(function (m) { var p = PR.d.pessoas.filter(function (x) { return x.mat === m; })[0]; return p ? p.nome : m; }).join(', ') + (mats.length > 5 ? ' e mais ' + (mats.length - 5) : '');
+    box.innerHTML = '<div class="card" style="margin:10px 0;border-color:#e7a3a0"><p style="font-size:14px"><b>' + esc(nomes) + '</b> vão ficar como <b>Desligada</b> na ficha e saem desta lista e das outras listas do MAP OS (equipe, presença e visão geral). O histórico fica guardado.</p>' +
+      '<label>Observação (opcional)</label><input type="text" id="prf-obs" placeholder="Ex.: saiu do MAP em 2024"><div class="botoes"><button class="btn pq" id="prf-ok">Confirmar</button><button class="btn pq claro" id="prf-x">Cancelar</button></div></div>';
+    $('prf-x').onclick = function () { box.innerHTML = ''; };
+    $('prf-ok').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'Retirando...';
+      chamar('preRetirar', [S.email, S.token, mats.slice(0, 100), $('prf-obs').value], function (r) {
+        b.disabled = false; b.textContent = 'Confirmar'; if (!r.ok) return prMsg('erro', r.erro);
+        prRecarregar(r.n + ' pessoa(s) retirada(s) da lista.' + (mats.length > 100 ? ' Foram as 100 primeiras: marque as outras e repita.' : '') + (r.erros && r.erros.length ? ' Não deu certo: ' + r.erros.join('; ') : ''));
+      });
+    };
+    box.scrollIntoView({ block: 'nearest' });
+  }
+  function prLigarAcoes() {
+    document.querySelectorAll('[data-prcob]').forEach(function (b) { b.onclick = function () { prCobrar([b.getAttribute('data-prcob')], b); }; });
+    document.querySelectorAll('[data-prfora]').forEach(function (b) { b.onclick = function () { prFora([b.getAttribute('data-prfora')], $('pr-ed')); }; });
+    if (!$('pr-todas')) return;
+    $('pr-todas').onclick = function () { document.querySelectorAll('[data-prsel]').forEach(function (c) { c.checked = true; }); };
+    $('pr-nenhuma').onclick = function () { document.querySelectorAll('[data-prsel]').forEach(function (c) { c.checked = false; }); };
+    $('pr-lcob').onclick = function () { prCobrar(prSelecionadas(), this); };
+    $('pr-lfora').onclick = function () { prFora(prSelecionadas(), $('pr-lote-conf')); };
   }
 </script>
 <script>
@@ -8613,6 +8671,7 @@
       var fim = function (r) {
         b.disabled = false; b.textContent = 'Salvar';
         if (!r || !r.ok) { rtjMsg('erro', (r && r.erro) || 'Não foi possível salvar.'); return; }
+        if (sit === 'Arquivo histórico' && rtjPodeArquivar(p)) { rtjAutoArquivar([p], function (n, erro) { if (erro) { rtjMsg('erro', erro); return; } RTJ.d = null; rtjCarregar((p.nome || 'A pessoa') + ' foi para o arquivo histórico e saiu das listas de equipe e da Presença.'); }); return; }
         rtjMsg('ok', 'Seleção de ' + (p.nome || 'pessoa') + ' salva.' + (sit === 'Realizada' ? ' Se a vaga chegou ao total publicado, ela sai do Portal de Oportunidades sozinha.' : ''));
         rslCarregar(function () { var dt = wrap.closest('[data-rtjmes]'); if (dt) { var kk = dt.getAttribute('data-rtjmes'), bx = dt.querySelector('[data-rtjl]'); bx.innerHTML = rtjLinhas(RTJ.grupos[kk] || []); rtjLigarLinhas(bx); } rslResumoRecr(); }, true);
       };
@@ -9732,6 +9791,42 @@
           bt.disabled = false; if (!y.ok) return aviso($('fr-m'), 'erro', y.erro); fecharModal(); fpcTela(); }); };
     }; });
   }
+</script>
+<script>
+  
+
+  function rtjSitCand(p, c) { return c.k ? ((rslJodPorCod(c.k) || {}).sit || '') : ((RSL.d.ant[rslChaveAnt(p, c)] || {}).sit || ''); }
+  function rtjPodeArquivar(p) {
+    if (!p || (p.arq && p.arq.sit === 'Saiu') || p.agora || !window.RSL || !RSL.d) return false;
+    return !p.c.some(function (c) { return ['Novo', 'Contato feito', 'Em andamento', 'Sala de espera'].indexOf(rtjSitCand(p, c)) >= 0; });
+  }
+  function rtjAutoArquivar(l, fim) {
+    var itens = l.slice(0, 40).map(function (p) {
+      var ultC = p.c.length ? p.c[p.c.length - 1] : {}, ultH = (p.h || []).filter(function (x) { return x.t === 'Desligamento'; }).pop();
+      return { ch: p.ch, mat: p.mat, nome: p.nome, email: p.email, sit: 'Saiu', projeto: (ultH && ultH.p) || 'Projeto não informado', funcao: ultC.f || '', saida: (ultH && ultH.d) || '', pasta: '', obs: 'Marcada como "Arquivo histórico" na seleção' };
+    });
+    chamar('rtjArquivoLote', [S.email, S.token, itens], function (r) { if (!r || !r.ok) return fim(0, (r && r.erro) || 'Não foi possível levar ao arquivo.'); fim(r.n); });
+  }
+  RTJ.tentados = RTJ.tentados || {};
+  function rtjMigrarMarcados() {
+    if (RTJ.migrando || !RTJ.d || !window.RSL || !RSL.d) return;
+    var l = RTJ.d.pessoas.filter(function (p) {
+      if (RTJ.tentados[p.ch] || !rtjPodeArquivar(p)) return false;
+      return p.c.some(function (c) { return rtjSitCand(p, c) === 'Arquivo histórico'; });
+    });
+    if (!l.length) return;
+    RTJ.migrando = true; l.slice(0, 40).forEach(function (p) { RTJ.tentados[p.ch] = 1; });
+    rtjMsg('ok', 'Levando ao arquivo histórico ' + l.length + ' pessoa(s) que já estavam marcadas como "Arquivo histórico" na seleção. Aguarde...');
+    rtjAutoArquivar(l, function (n, erro) {
+      RTJ.migrando = false; if (erro) { rtjMsg('erro', erro); return; }
+      RTJ.d = null; rtjCarregar(n + ' pessoa(s) marcadas como "Arquivo histórico" foram para o arquivo.');
+    });
+  }
+  var rtjArquivoTelaBase10 = rtjArquivoTela;
+  rtjArquivoTela = function () {
+    rtjArquivoTelaBase10();
+    if (window.RSL && RSL.d) rtjMigrarMarcados(); else if (window.rslCarregar) rslCarregar(function () { if (MVRH.sec === 'arquivo') rtjMigrarMarcados(); });
+  };
 </script>
 <style>
   .pu-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.pu-topo>div:first-child{flex:1 1 280px;min-width:0}
