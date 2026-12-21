@@ -238,12 +238,16 @@
 
    
   $('lg-enviar').onclick = function () {
-    var b = this; b.disabled = true; $('lg-msg').innerHTML = '';
+    var b = this, feito = false; b.disabled = true; b.textContent = 'Enviando o código... aguarde';
+    aviso($('lg-msg'), 'ok', 'Estamos conferindo o seu e-mail. Isso pode levar até 30 segundos.');
+    var volta = function (txt) { if (feito) return; feito = true; b.disabled = false; b.textContent = 'Receber código'; if (txt) aviso($('lg-msg'), 'erro', txt); };
+    setTimeout(function () { volta('A conexão está demorando. Confira a internet e toque em "Receber código" de novo. Se já chegou um código no seu e-mail, use o mais recente.'); }, 45000);
     chamar('centralEnviarCodigo', [$('lg-email').value], function (r) {
-      b.disabled = false;
+      if (feito) return; volta('');
+      if (!r) return aviso($('lg-msg'), 'erro', 'Não foi possível conectar agora. Tente de novo em instantes.');
       if (!r.ok) return aviso($('lg-msg'), 'erro', r.erro);
       aviso($('lg-msg'), 'ok', r.mensagem); $('passo1').classList.add('oculto'); $('passo2').classList.remove('oculto'); $('lg-cod').focus();
-    });
+    }, function () { volta('Não foi possível conectar agora. Confira a internet e toque em "Receber código" de novo.'); });
   };
   $('lg-voltar').onclick = function () { $('passo2').classList.add('oculto'); $('passo1').classList.remove('oculto'); $('lg-msg').innerHTML = ''; };
   $('lg-entrar').onclick = function () {
