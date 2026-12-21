@@ -4664,8 +4664,8 @@
   function rhPedidos() {
     var d = RH.d, c = $('rh-corpo');
     var fim = ['Finalizado c/Sucesso', 'Cancelado'];
-    var l = d.pedidos.filter(function (p) { return RH.filtro === 'todos' || fim.indexOf(p.status) < 0; });
-    c.innerHTML = '<div class="botoes"><select id="rp-f" style="max-width:220px"><option value="">Em aberto</option><option value="todos">Todos</option></select></div>' +
+    var l = d.pedidos.filter(function (p) { return RH.filtro === 'todos' || (RH.filtro === 'resolvidos' ? fim.indexOf(p.status) >= 0 : fim.indexOf(p.status) < 0); });
+    c.innerHTML = '<div class="botoes"><select id="rp-f" style="max-width:220px"><option value="">Em aberto</option><option value="resolvidos">Resolvidos (finalizados e cancelados)</option><option value="todos">Todos</option></select></div>' +
       (l.length ? l.map(function (p) {
         return '<details class="pend"><summary>' + esc(p.codigo) + ' · ' + esc(p.vaga || p.tipo) + ' · ' + esc(p.setor) + ' <span class="selo">' + esc(p.status || 'Não Iniciado') + '</span></summary>' +
           '<p style="font-size:13px"><b>' + esc(p.tipo) + '</b> · ' + esc(p.data) + (p.projeto ? ' · ' + esc(p.projeto) : '') + (p.qtd ? ' · ' + esc(p.qtd) + ' vaga(s)' : '') + (p.modalidade ? ' · ' + esc(p.modalidade) : '') +
@@ -8440,9 +8440,9 @@
       porAno[y] = porAno[y] || { cand: 0, ativas: 0, sairam: 0 };
       d.pessoas.forEach(function (p) { var s = rtjSit(p, y); if (s === 'Ativa' || s === 'Voltou') porAno[y].ativas++; if (s === 'Saiu') porAno[y].sairam++; });
     });
-    var h = '<div class="mvrh-box"><h3>' + mvIc('grafico') + 'Resumo por ano</h3><div style="overflow-x:auto"><table class="tab-simples" style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">Ano</th><th>Pessoas que se candidataram</th><th>Ativas no ano</th><th>Saíram no ano</th></tr>' +
-      d.anos.map(function (y) { var x = porAno[y]; return '<tr style="border-top:1px solid var(--borda)"><td><a href="#" data-rtjano="' + y + '"><b>' + y + '</b></a></td><td style="text-align:center">' + x.cand + '</td><td style="text-align:center">' + x.ativas + '</td><td style="text-align:center">' + x.sairam + '</td></tr>'; }).join('') +
-      '</table></div><p style="font-size:12px;color:var(--texto-suave);margin:8px 0 0">"Ativas" e "Saíram" juntam o que o sistema encontrou (contratos, desligamentos, renovações e equipe atual) com o que o RH marcou aqui. O que o RH marca vale mais.</p></div>';
+    var h = '<div class="mvrh-box"><h3>' + mvIc('grafico') + 'Resumo por ano</h3><div style="overflow-x:auto"><table class="tab-simples" style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">Ano</th><th>Pessoas que se candidataram</th><th>Ativas no ano</th><th>Saíram no ano</th><th>Sem situação na seleção</th></tr>' +
+      d.anos.map(function (y) { var x = porAno[y]; return '<tr style="border-top:1px solid var(--borda)"><td><a href="#" data-rtjano="' + y + '"><b>' + y + '</b></a></td><td style="text-align:center">' + x.cand + '</td><td style="text-align:center">' + x.ativas + '</td><td style="text-align:center">' + x.sairam + '</td><td style="text-align:center" data-rtjsem="' + y + '">…</td></tr>'; }).join('') +
+      '</table></div><p style="font-size:12px;color:var(--texto-suave);margin:8px 0 0">"Ativas" e "Saíram" juntam o que o sistema encontrou (contratos, desligamentos, renovações e equipe atual) com o que o RH marcou aqui. O que o RH marca vale mais. "Sem situação na seleção" conta as candidaturas daquele ano que ainda não têm situação marcada na faixa Seleção (ou estão como Novo): é o que falta o RH atualizar.</p></div>';
     h += '<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">' +
       '<label style="font-size:13px;flex:1;min-width:200px">Procurar (nome, e-mail, matrícula ou função)<input id="rtj-busca" value="' + esc(RTJ.busca) + '"></label>' +
       '<label style="font-size:13px">Ano da candidatura<select id="rtj-ano"><option value="">Todos</option>' + d.anos.map(function (y) { return '<option' + (String(RTJ.ano) === String(y) ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></label>' +
@@ -9826,6 +9826,23 @@
   rtjArquivoTela = function () {
     rtjArquivoTelaBase10();
     if (window.RSL && RSL.d) rtjMigrarMarcados(); else if (window.rslCarregar) rslCarregar(function () { if (MVRH.sec === 'arquivo') rtjMigrarMarcados(); });
+  };
+</script>
+<script>
+   
+  function rtjSemSitPreencher() {
+    var cel = document.querySelectorAll('[data-rtjsem]'); if (!cel.length || !RTJ.d || !window.RSL || !RSL.d) return;
+    var n = {};
+    RTJ.d.pessoas.forEach(function (p) { p.c.forEach(function (c) { var y = rtjYm(c.d).ano; if (!y) return; var s = rtjSitCand(p, c); if (!s || s === 'Novo') n[y] = (n[y] || 0) + 1; }); });
+    cel.forEach(function (td) { var v = n[td.getAttribute('data-rtjsem')] || 0; td.innerHTML = v ? '<b style="color:var(--vermelho)">' + v + '</b>' : '<b style="color:#2e7d32">0</b>'; });
+  }
+  var rslResumoRecrBase11 = rslResumoRecr;
+  rslResumoRecr = function () { rslResumoRecrBase11(); rtjSemSitPreencher(); };
+  var rtjDesenharBase11 = rtjDesenhar;
+  rtjDesenhar = function () {
+    rtjDesenharBase11();
+    if (!document.querySelector('[data-rtjsem]')) return;
+    if (window.RSL && RSL.d) rtjSemSitPreencher(); else if (window.rslCarregar) rslCarregar(function () { rtjSemSitPreencher(); });
   };
 </script>
 <style>
