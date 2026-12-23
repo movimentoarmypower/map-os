@@ -9464,6 +9464,7 @@
     var l = [];
     if (d.coord) l.push(['rel', 'Visão geral']);
     l.push(['portal', 'Portal Educa Army']);
+    if (d.coord || d.geral) l.push(['gratuidade', 'Vagas gratuitas']);
     l.push(['projetos', 'Projetos']);
     if (d.coord && d.frente.chamada) l.push(['chamada', 'Todas as turmas']);
     l.push(['oport', 'Espaço público e comunicação']);
@@ -9479,6 +9480,7 @@
     var el = 'fr-corpo';
     if (atual === 'rel') return frRel(area, el);
     if (atual === 'portal') return edFrPortal(el);
+    if (atual === 'gratuidade') return edgTela(el);
     if (atual === 'projetos') return fpjTelaProjetos(area, el);
     if (atual === 'chamada') return chTela(area, el);
     if (atual === 'oport') return fpjEspacoPublico(area, el);
@@ -9848,6 +9850,79 @@
     if (!document.querySelector('[data-rtjsem]')) return;
     if (window.RSL && RSL.d) rtjSemSitPreencher(); else if (window.rslCarregar) rslCarregar(function () { rtjSemSitPreencher(); });
   };
+</script>
+<script>
+   
+  var EDG = { l: [], f: 'Em análise', sel: null, arq: null };
+  function edgTela(el) {
+    EDG.el = el;
+    $(el).innerHTML = '<p class="carregando">Carregando os pedidos de vaga gratuita...</p>';
+    chamar('edgLista', [S.email, S.token], function (r) {
+      if (!r.ok) { $(el).innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      EDG.l = r.l || []; edgDesenhar();
+    });
+  }
+  function edgDesenhar() {
+    var cont = function (s) { return EDG.l.filter(function (x) { return !s || x.situacao === s; }).length; };
+    var L = EDG.l.filter(function (x) { return !EDG.f || x.situacao === EDG.f; });
+    var h = '<div class="card secao" style="margin-bottom:12px"><h2>Vagas gratuitas do Portal Educa Army</h2><p style="font-size:14px">O aluno pede a vaga gratuita no portal e envia a Folha Resumo do CadÚnico, o número do NIS ou o comprovante de Bolsa Família ou BPC. Confira, marque o que foi conferido e decida. ' +
+      'Ao aprovar, o aluno aceita o Termo de Compromisso no portal. Ao recusar, a inscrição é recusada com o motivo. <b>Os documentos são apagados assim que você decide</b>: fica guardada só a decisão.</p></div>';
+    h += '<div class="botoes">' + [['Em análise', 'Em análise'], ['Aprovada', 'Aprovadas'], ['Recusada', 'Recusadas'], ['', 'Todas']].map(function (b) { return '<button class="btn pq ' + (EDG.f === b[0] ? '' : 'claro') + '" onclick="EDG.f=\'' + b[0] + '\';edgDesenhar()">' + b[1] + ' (' + cont(b[0]) + ')</button>'; }).join('') + '<button class="btn pq claro" onclick="edgTela(EDG.el)">Atualizar</button></div>';
+    h += L.length ? '<div class="tab-wrap"><table><thead><tr><th>Protocolo</th><th>Recebido</th><th>Aluno</th><th>Turma</th><th>Comprovante</th><th>Cidade</th><th>Situação</th><th></th></tr></thead><tbody>' +
+      L.map(function (x) { var i = EDG.l.indexOf(x); return '<tr><td>' + esc(x.prot) + '</td><td>' + esc(x.recebido) + '</td><td><b>' + esc(x.aluno) + '</b><br><small>' + esc(x.mat) + '</small></td><td>' + esc(x.turma) + '<br><small>' + esc(x.projeto) + '</small></td><td>' + esc(x.tipo) + (x.nis ? '<br><small>NIS ' + esc(x.nis) + '</small>' : '') + '</td><td>' + esc(x.cidade) + '</td><td>' + esc(x.situacao) + (x.por ? '<br><small>' + esc(x.por) + ' · ' + esc(x.em) + '</small>' : '') + '</td><td><button class="btn pq ' + (x.situacao === 'Em análise' ? '' : 'claro') + '" onclick="edgAbrir(' + i + ')">' + (x.situacao === 'Em análise' ? 'Analisar' : 'Ver') + '</button></td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<p style="color:var(--texto-suave)">Nenhum pedido nesta lista.</p>';
+    h += '<div id="edg-det"></div>';
+    $(EDG.el).innerHTML = h;
+  }
+  var EDG_CONF = ['O nome no comprovante é do aluno ou da família dele', 'O comprovante é atual (CadÚnico atualizado nos últimos 2 anos ou benefício ativo)', 'O NIS informado confere com o comprovante', 'O endereço e o CEP batem com o comprovante', 'Conversei com o aluno (quando houve dúvida)'];
+  function edgAbrir(i) {
+    var x = EDG.l[i]; EDG.sel = x; var dec = x.situacao === 'Em análise';
+    var mapa = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([x.endereco, x.cidade, x.cep].filter(Boolean).join(', '));
+    var h = '<div class="card secao" style="margin-top:14px"><h2>Pedido ' + esc(x.prot) + ' · ' + esc(x.aluno) + '</h2>' +
+      '<p style="font-size:14px">Turma: <b>' + esc(x.turma) + '</b> (' + esc(x.projeto) + ') · Matrícula ' + esc(x.mat) + ' · ' + esc(x.email) + '</p>' +
+      '<p style="font-size:14px">Comprovante: <b>' + esc(x.tipo) + '</b>' + (x.nis ? ' · NIS <b>' + esc(x.nis) + '</b>' : '') + ' · ' + x.arquivos + ' arquivo(s)</p>' +
+      '<p style="font-size:14px">Endereço informado: ' + esc(x.endereco) + ' · ' + esc(x.cidade) + ' · CEP ' + esc(x.cep) + '</p>' +
+      '<div class="botoes"><button class="btn pq claro" onclick="edgCep()">Consultar o CEP</button><a class="btn pq claro" target="_blank" rel="noopener" href="' + mapa + '">Ver o bairro no mapa</a>' +
+      (x.apagados ? '' : '<button class="btn pq" onclick="edgDocs()">Ver os documentos</button>') + '</div><div id="edg-cep"></div><div id="edg-docs"></div>' +
+      '<p style="font-size:12px;color:var(--texto-suave)">O CEP e o mapa são uma pista sobre o bairro, não decidem sozinhos. O que decide é o comprovante oficial.</p>';
+    if (dec) {
+      h += '<h3>O que foi conferido</h3>' + EDG_CONF.map(function (t, k) { return '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:14px"><input type="checkbox" class="edg-cf" value="' + esc(t) + '" style="width:auto;margin-top:3px"> ' + esc(t) + '</label>'; }).join('') +
+        '<label style="font-size:14px;font-weight:600;display:block;margin-top:8px">Observação para o aluno (obrigatória ao recusar)</label><textarea id="edg-obs" rows="2" style="width:100%"></textarea>' +
+        '<div id="edg-msg"></div><div class="botoes"><button class="btn" onclick="edgDecidir(\'aprovada\')">Aprovar a vaga gratuita</button><button class="btn claro" onclick="edgDecidir(\'recusada\')">Recusar</button></div>';
+    } else {
+      h += '<p style="font-size:14px">Decisão: <b>' + esc(x.situacao) + '</b> por ' + esc(x.por) + ' em ' + esc(x.em) + '.' + (x.conferido ? '<br>Conferido: ' + esc(x.conferido) : '') + (x.obs ? '<br>Observação: ' + esc(x.obs) : '') + (x.apagados ? '<br>Documentos apagados depois da decisão.' : '') + '</p>';
+    }
+    $('edg-det').innerHTML = h + '</div>';
+    $('edg-det').scrollIntoView({ behavior: 'smooth' });
+  }
+  function edgCep() {
+    var c = String(EDG.sel.cep || '').replace(/\D/g, '');
+    if (c.length !== 8) { $('edg-cep').innerHTML = '<div class="msg erro">CEP inválido.</div>'; return; }
+    fetch('https://viacep.com.br/ws/' + c + '/json/').then(function (r) { return r.json(); }).then(function (j) {
+      $('edg-cep').innerHTML = j.erro ? '<div class="msg erro">CEP não encontrado.</div>' : '<p style="font-size:14px;background:var(--fundo-suave,#f7f0f8);padding:8px 10px;border-radius:8px">CEP ' + esc(j.cep) + ': ' + esc([j.logradouro, j.bairro, j.localidade + '/' + j.uf].filter(Boolean).join(', ')) + '</p>';
+    }).catch(function () { $('edg-cep').innerHTML = '<div class="msg erro">Não foi possível consultar o CEP agora.</div>'; });
+  }
+  function edgDocs() {
+    $('edg-docs').innerHTML = '<p class="carregando">Abrindo os documentos...</p>';
+    chamar('edgArquivos', [S.email, S.token, EDG.sel.prot], function (r) {
+      if (!r.ok) { $('edg-docs').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      $('edg-docs').innerHTML = (r.arquivos || []).map(function (a) {
+        var bin = atob(a.b64), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); var src = URL.createObjectURL(new Blob([u8], { type: a.mime }));
+        return '<div style="margin:10px 0"><p style="font-size:13px"><b>' + esc(a.nome) + '</b></p>' + (/^image\//.test(a.mime) ? '<img src="' + src + '" style="max-width:100%;border:1px solid #ddd;border-radius:8px">' : '<iframe src="' + src + '" style="width:100%;height:520px;border:1px solid #ddd;border-radius:8px"></iframe>') + '</div>';
+      }).join('') || '<p>Nenhum arquivo: o aluno informou só o NIS.</p>';
+    });
+  }
+  function edgDecidir(d) {
+    var cf = [].slice.call(document.querySelectorAll('.edg-cf:checked')).map(function (e) { return e.value; }).join('; ');
+    var obs = $('edg-obs').value;
+    if (d === 'aprovada' && !cf) { $('edg-msg').innerHTML = '<div class="msg erro">Marque o que foi conferido antes de aprovar.</div>'; return; }
+    if (!confirm(d === 'aprovada' ? 'Aprovar a vaga gratuita? Os documentos serão apagados.' : 'Recusar a vaga gratuita? O aluno verá o motivo e os documentos serão apagados.')) return;
+    $('edg-msg').innerHTML = '<p class="carregando">Registrando...</p>';
+    chamar('edgDecidir', [S.email, S.token, EDG.sel.prot, d, cf, obs], function (r) {
+      if (!r.ok) { $('edg-msg').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      edgTela(EDG.el);
+    });
+  }
 </script>
 <style>
   .pu-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.pu-topo>div:first-child{flex:1 1 280px;min-width:0}
@@ -10390,5 +10465,86 @@
 })();
 </script>
 
+<script>window.MAP_TRK_CFG={portal:"map-os",api:"https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec",pagina:function(){var b=document.querySelector("[data-v].ativo");return b?b.getAttribute("data-v"):""}};</script>
+<script>
+/* ---------- MAP – estatística de acessos, páginas e cliques (todos os portais) – 23/12/2026 ----------
+   Registra: abertura do portal, páginas visitadas e textos dos botões/links clicados. Nunca registra o que é digitado. */
+(function () {
+  var CFG = window.MAP_TRK_CFG || {}; var PORTAL = CFG.portal || 'portal';
+  if (window.__mapTrk) return; window.__mapTrk = true;
+  function rnd() { var a = new Uint8Array(18); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b % 64]; }).join(''); }
+  function lerS(k, store) { try { return store.getItem(k); } catch (e) { return null; } }
+  function gravar(k, v, store) { try { store.setItem(k, v); } catch (e) {} }
+  var KS = 'map_trk_s_' + PORTAL, sessao = lerS(KS, sessionStorage) || rnd(); gravar(KS, sessao, sessionStorage);
+  var visitante = lerS('map_trk_v', localStorage) || rnd(); gravar('map_trk_v', visitante, localStorage);
+  var ua = navigator.userAgent || '', disp = /iPad|Tablet/i.test(ua) ? 'tablet' : (/Mobi|Android|iPhone/i.test(ua) ? 'celular' : 'computador');
+  var origem = ''; try { var r = document.referrer ? new URL(document.referrer).hostname : ''; origem = r && r !== location.hostname ? r.replace(/^www\.|^l\.|^lm\.|^m\./, '') : ''; } catch (e) {}
+  try { var u = new URLSearchParams(location.search).get('utm_source'); if (u) origem = u; } catch (e) {}
+  var fila = [], atual = '', ultimoEnvio = 0, conf = null, token = null;
+  function nomePagina() {
+    if (CFG.pagina) { try { var x = CFG.pagina(); if (x) return String(x); } catch (e) {} }
+    var h = (location.hash || '').slice(1).split(/[?&=]/)[0];
+    var q = ''; try { q = new URLSearchParams(location.search).get('pagina') || ''; } catch (e) {}
+    return (h || q || 'inicio').slice(0, 80);
+  }
+  function pagina(n) { n = n || nomePagina(); if (n === atual) return; atual = n; fila.push({ t: 'pagina', p: n }); }
+  window.MAPTRK = { pagina: function (n) { pagina(String(n || '').slice(0, 80)); }, enviar: function () { enviar(); } };
+  document.addEventListener('click', function (ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('a,button,[role=button],[role=tab],[onclick],summary,label,[data-v],[data-aba]') : null;
+    if (!el || el.closest('[data-trk-ignorar]')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'LABEL' && !el.querySelector('input[type=checkbox],input[type=radio]'))) return;
+    var t = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    if (!t) { var c = el.cloneNode(true); Array.prototype.forEach.call(c.querySelectorAll('input,textarea,select,svg,small'), function (z) { z.remove(); }); t = c.textContent || ''; }
+    t = t.replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!t) { var hr = el.getAttribute('href') || ''; t = hr.indexOf('#') === 0 ? hr : (el.getAttribute('data-v') || el.getAttribute('data-aba') || el.tagName.toLowerCase()); }
+    fila.push({ t: 'clique', p: atual || nomePagina(), a: t });
+    setTimeout(function () { pagina(); }, 450);
+  }, true);
+  window.addEventListener('hashchange', function () { pagina(); });
+  // Conexão: usa o Supabase do próprio portal (identifica quem está logado) ou, nas páginas do Apps Script, a configuração pública do MAP OS
+  function obterConf() {
+    if (typeof sb !== 'undefined' && sb && sb.supabaseUrl) return Promise.resolve({ url: sb.supabaseUrl, chave: sb.supabaseKey, sb: sb });
+    if (conf) return Promise.resolve(conf);
+    if (!CFG.api) return Promise.resolve(null);
+    var c = lerS('map_trk_cfg', sessionStorage); if (c) { try { conf = JSON.parse(c); return Promise.resolve(conf); } catch (e) {} }
+    return fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'campConfig', args: [] }) })
+      .then(function (r) { return r.json(); }).then(function (j) { var x = j && j.r; if (x && x.ok && x.url && x.chave) { conf = { url: x.url, chave: x.chave }; gravar('map_trk_cfg', JSON.stringify(conf), sessionStorage); } return conf; })
+      .catch(function () { return null; });
+  }
+  function enviar(saindo) {
+    if (typeof VC !== 'undefined' && VC && VC.real) { fila.length = 0; return; } // "Ver como" da Gestão Geral não conta como acesso da outra pessoa
+    var agora = Date.now(); if (!fila.length && agora - ultimoEnvio < 55000) return;
+    var lote = fila.splice(0, 50); ultimoEnvio = agora;
+    var corpo = { p: { sessao: sessao, visitante: visitante, portal: PORTAL, disp: disp, origem: origem, eventos: lote } };
+    obterConf().then(function (c) {
+      if (!c) { fila = lote.concat(fila); return; }
+      if (c.sb && !saindo) {
+        c.sb.auth.getSession().then(function (s) { token = s && s.data && s.data.session ? s.data.session.access_token : null; }).catch(function () {});
+        return c.sb.schema('nucleo').rpc('acesso_registrar', corpo).then(function (r) { if (r && r.error && lote.length) fila = lote.concat(fila).slice(0, 200); });
+      }
+      return fetch(c.url + '/rest/v1/rpc/acesso_registrar', { method: 'POST', keepalive: !!saindo,
+        headers: { 'Content-Type': 'application/json', 'Content-Profile': 'nucleo', apikey: c.chave, Authorization: 'Bearer ' + (token || c.chave) },
+        body: JSON.stringify(corpo) }).catch(function () {});
+    });
+  }
+  setInterval(function () { if (document.visibilityState !== 'hidden') enviar(); }, 10000);
+  setInterval(function () { if (document.visibilityState !== 'hidden') pagina(); }, 3000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') enviar(true); else enviar(); });
+  window.addEventListener('pagehide', function () { enviar(true); });
+  function iniciar() { pagina(); setTimeout(enviar, 2500); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+  // Aviso de transparência (uma vez por aparelho)
+  function aviso() {
+    if (lerS('map_trk_aviso', localStorage)) return;
+    var d = document.createElement('div'); d.setAttribute('data-trk-ignorar', '1'); d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;max-width:430px;background:#fff;color:#2b1736;border:1px solid #e3d3ec;border-radius:14px;box-shadow:0 8px 28px rgba(64,20,67,.18);padding:12px 14px;font:14px/1.45 Arial,Helvetica,sans-serif';
+    d.innerHTML = 'Para melhorar os projetos do MAP, este portal registra as páginas visitadas e os botões clicados. Não registramos o que você digita.' + (CFG.privacidade ? ' <a href="' + CFG.privacidade + '" style="color:#7b2a92;font-weight:700">Saiba mais</a>.' : '') + ' <button type="button" style="margin-left:6px;background:#7b2a92;color:#fff;border:0;border-radius:10px;padding:6px 12px;font-weight:700;cursor:pointer">Entendi</button>';
+    d.querySelector('button').onclick = function () { gravar('map_trk_aviso', '1', localStorage); d.remove(); };
+    document.body.appendChild(d);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aviso); else setTimeout(aviso, 800);
+})();
+
+</script>
 </body>
 </html>
