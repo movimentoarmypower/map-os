@@ -10465,7 +10465,7 @@
 })();
 </script>
 
-<script>window.MAP_TRK_CFG={portal:"map-os",api:"https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec",pagina:function(){var b=document.querySelector("[data-v].ativo");return b?b.getAttribute("data-v"):""}};</script>
+<script>window.MAP_TRK_CFG={portal:"map-os",api:"https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec",pagina:function(){var b=document.querySelector("[data-v].ativo");return b?b.getAttribute("data-v"):""},quem:function(){return {email:localStorage.getItem("mapos_email"),token:localStorage.getItem("mapos_token")}}};</script>
 <script>
 /* ---------- MAP – estatística de acessos, páginas e cliques (todos os portais) – 23/12/2026 ----------
    Registra: abertura do portal, páginas visitadas e textos dos botões/links clicados. Nunca registra o que é digitado. */
@@ -10520,29 +10520,29 @@
       if (!c) { fila = lote.concat(fila); return; }
       if (c.sb && !saindo) {
         c.sb.auth.getSession().then(function (s) { token = s && s.data && s.data.session ? s.data.session.access_token : null; }).catch(function () {});
-        return c.sb.schema('nucleo').rpc('acesso_registrar', corpo).then(function (r) { if (r && r.error && lote.length) fila = lote.concat(fila).slice(0, 200); });
+        return c.sb.schema('nucleo').rpc('acesso_registrar', corpo).then(function (r) { if (r && r.error) { if (lote.length) fila = lote.concat(fila).slice(0, 200); } else registrado = true; });
       }
       return fetch(c.url + '/rest/v1/rpc/acesso_registrar', { method: 'POST', keepalive: !!saindo,
         headers: { 'Content-Type': 'application/json', 'Content-Profile': 'nucleo', apikey: c.chave, Authorization: 'Bearer ' + (token || c.chave) },
-        body: JSON.stringify(corpo) }).catch(function () {});
+        body: JSON.stringify(corpo) }).then(function (r) { if (r && r.ok) registrado = true; }).catch(function () {});
     });
   }
-  setInterval(function () { if (document.visibilityState !== 'hidden') enviar(); }, 10000);
+  // Porta de Entrada e MAP OS: o login é pelo Apps Script; o MAP OS confere a sessão e diz ao banco quem é a pessoa
+  var registrado = false, idOk = lerS('map_trk_id_' + PORTAL, sessionStorage) === sessao, idTentou = 0;
+  function identificar() {
+    if (idOk || !registrado || !CFG.quem || !CFG.api || Date.now() - idTentou < 300000) return;
+    var q = null; try { q = CFG.quem(); } catch (e) {}
+    if (!q || !q.email || !q.token) return;
+    idTentou = Date.now();
+    fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'acessoIdentificar', args: [q.email, q.token, sessao, PORTAL] }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j && j.r && j.r.ok) { idOk = true; gravar('map_trk_id_' + PORTAL, sessao, sessionStorage); } }).catch(function () {});
+  }
+  setInterval(function () { if (document.visibilityState !== 'hidden') { enviar(); identificar(); } }, 10000);
   setInterval(function () { if (document.visibilityState !== 'hidden') pagina(); }, 3000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') enviar(true); else enviar(); });
   window.addEventListener('pagehide', function () { enviar(true); });
   function iniciar() { pagina(); setTimeout(enviar, 2500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
-  // Aviso de transparência (uma vez por aparelho)
-  function aviso() {
-    if (lerS('map_trk_aviso', localStorage)) return;
-    var d = document.createElement('div'); d.setAttribute('data-trk-ignorar', '1'); d.setAttribute('role', 'status');
-    d.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;max-width:430px;background:#fff;color:#2b1736;border:1px solid #e3d3ec;border-radius:14px;box-shadow:0 8px 28px rgba(64,20,67,.18);padding:12px 14px;font:14px/1.45 Arial,Helvetica,sans-serif';
-    d.innerHTML = 'Para melhorar os projetos do MAP, este portal registra as páginas visitadas e os botões clicados. Não registramos o que você digita.' + (CFG.privacidade ? ' <a href="' + CFG.privacidade + '" style="color:#7b2a92;font-weight:700">Saiba mais</a>.' : '') + ' <button type="button" style="margin-left:6px;background:#7b2a92;color:#fff;border:0;border-radius:10px;padding:6px 12px;font-weight:700;cursor:pointer">Entendi</button>';
-    d.querySelector('button').onclick = function () { gravar('map_trk_aviso', '1', localStorage); d.remove(); };
-    document.body.appendChild(d);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aviso); else setTimeout(aviso, 800);
 })();
 
 </script>
