@@ -4419,7 +4419,14 @@
   
   function ficIr(mat) {
     var b = document.querySelector('[data-arab="ficha"]');
-    if (!b) return;
+    if (!b) { 
+      var o = document.getElementById('fi-janela'); if (o) o.remove();
+      document.body.insertAdjacentHTML('beforeend', '<div id="fi-janela" style="position:fixed;inset:0;z-index:9000;background:rgba(30,8,40,.55);overflow:auto;padding:16px">' +
+        '<div style="max-width:1100px;margin:0 auto;background:#fff;border-radius:16px;padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">Ficha completa</h2>' +
+        '<button type="button" class="btn claro pq" id="fi-janela-x">Fechar</button></div><div id="fi-ok-msg"></div><div id="fi-ficha"></div></div></div>');
+      document.getElementById('fi-janela-x').onclick = function () { document.getElementById('fi-janela').remove(); };
+      ficAbrir(mat); return;
+    }
     b.click();
     var tenta = function (n) { if ($('fi-ficha')) ficAbrir(mat); else if (n) setTimeout(function () { tenta(n - 1); }, 100); };
     tenta(20);
@@ -10014,9 +10021,10 @@
     if (r.alertas.length) {
       var alta = r.alertas.filter(function (a) { return a.grav === 'alta'; }).length;
       h += '<div class="pu-alertas"><h3>⚠ ' + r.alertas.length + ' alerta(s) do que está travando a área' + (alta ? ' · ' + alta + ' importante(s)' : '') + '</h3>' +
-        r.alertas.slice(0, sel.todosAl ? 200 : 8).map(function (a) { return '<div class="pu-al"><span class="g ' + a.grav + '">' + (a.grav === 'alta' ? 'Importante' : 'Atenção') + '</span><div><b>' + esc(a.tipo) + ':</b> ' + esc(a.texto) + '</div></div>'; }).join('') +
+        r.alertas.slice(0, sel.todosAl ? 200 : 8).map(function (a, i) { return '<div class="pu-al"><span class="g ' + a.grav + '">' + (a.grav === 'alta' ? 'Importante' : 'Atenção') + '</span><div style="flex:1"><b>' + esc(a.tipo) + ':</b> ' + esc(a.texto) + '</div><button type="button" class="btn pq claro" data-pu-al="' + i + '" style="margin-left:8px;white-space:nowrap">Resolver</button></div>'; }).join('') +
         (r.alertas.length > 8 && !sel.todosAl ? '<button class="btn pq claro" data-pu-todosal style="margin-top:8px">Ver todos os ' + r.alertas.length + ' alertas</button>' : '') + '</div>';
     } else h += '<div class="msg ok">Nenhum alerta: demandas em dia, entregas revisadas e equipe acessando.</div>';
+    if ((r.dispensados || []).length) h += '<details class="pend" style="margin:8px 0"><summary>Alertas resolvidos ou dispensados (' + r.dispensados.length + ')</summary>' + r.dispensados.map(function (a) { return '<div class="tarefa" style="display:block;font-size:14px"><b>' + esc(a.tipo) + ':</b> ' + esc(a.texto) + '<br><span class="pu-mini">Observação: ' + esc(a.obs) + ' · por ' + esc(a.por) + ' em ' + esc(a.em) + (a.ate ? ' · vale até ' + esc(a.ate) : ' · sem prazo') + '</span> <button type="button" class="btn pq claro" data-pu-volta="' + esc(a.chave) + '">Voltar a mostrar</button></div>'; }).join('') + '</details>';
     var n = function (k, v, t) { return '<div class="num' + (sel.num === k ? ' sel' : '') + '" data-pu-num="' + k + '"><b>' + v + '</b><span>' + t + '</span></div>'; };
     h += '<h2 style="margin-top:6px">Equipe <span class="pu-mini">(clique em um número para ver quem é)</span></h2><div class="nums pu-nums">' +
       n('pessoas', r.pessoas.length, 'pessoas na equipe') + n('online', on.length, 'online agora nesta área') + n('hoje', hj.length, 'acessaram o MAP OS hoje') +
@@ -10057,6 +10065,8 @@
     box.querySelectorAll('[data-pu-sem]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-pu-sem'); sel.sem = sel.sem === k ? '' : k; puDesenhar(area, box, modo); }; });
     var at = box.querySelector('[data-pu-atual]'); if (at) at.onclick = function () { if (box.parentNode && box.parentNode.classList.contains('pu-fixo')) { box.innerHTML = '<p class="carregando">Montando a visão geral de novo...</p>'; return puCarregar(area, true); } pulsoTela(area, box.parentNode, 'topo', true); };
     var ta = box.querySelector('[data-pu-todosal]'); if (ta) ta.onclick = function () { sel.todosAl = true; puDesenhar(area, box, modo); };
+    box.querySelectorAll('[data-pu-al]').forEach(function (b) { b.onclick = function () { puResolver(area, r.alertas[Number(b.getAttribute('data-pu-al'))], box); }; });
+    box.querySelectorAll('[data-pu-volta]').forEach(function (b) { b.onclick = function () { b.disabled = true; chamar('pulsoAlertaVoltar', [S.email, S.token, area, b.getAttribute('data-pu-volta')], function (x) { if (!x.ok) { b.disabled = false; return alert(x.erro); } var at2 = box.querySelector('[data-pu-atual]'); if (at2) at2.click(); }); }; });
     var eq = box.querySelector('[data-pu-eq]'); if (eq) eq.onclick = function () { puIrEquipe(area); };
     var hb = box.querySelector('[data-pu-hist]'); if (hb) hb.onclick = function () { puHistorico(area, hb.getAttribute('data-pu-hist')); };
     var fb = box.querySelector('[data-pu-fora]'); if (fb) fb.onclick = function () { var em = fb.getAttribute('data-pu-fora'); if (!confirm('Retirar ' + em + ' desta lista? Use para cadastro duplicado ou de quem não é desta equipe. Os registros de trabalho continuam guardados.')) return; fb.disabled = true; chamar('pulsoRetirar', [S.email, S.token, area, em], function (r) { fb.disabled = false; if (!r.ok) return alert(r.erro); var at = box.querySelector('[data-pu-atual]'); if (at) at.click(); }); };
@@ -10214,7 +10224,38 @@
       box.innerHTML = h; puRelogioTick();
     });
   }
-</script><style>
+</script>
+<script>
+ 
+function puResolver(area, a, box) {
+  if (!a) return;
+  var o = document.getElementById('pu-res'); if (o) o.remove();
+  var pessoa = a.quem || '';
+  var h = '<div id="pu-res" style="position:fixed;inset:0;z-index:9000;background:rgba(30,8,40,.55);overflow:auto;padding:16px"><div style="max-width:720px;margin:0 auto;background:#fff;border-radius:16px;padding:18px">' +
+    '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2 style="margin:0">Resolver alerta</h2><button type="button" class="btn claro pq" id="pr-x">Fechar</button></div>' +
+    '<p style="margin:10px 0"><b>' + esc(a.tipo) + ':</b> ' + esc(a.texto) + '</p><div id="pr-msg"></div>';
+  if (pessoa) h += '<div class="card" style="margin:10px 0;background:#faf7fc"><h3 style="margin-top:0">A pessoa usa outro e-mail?</h3><p class="pu-mini">O e-mail entra como "outro e-mail" da mesma pessoa. O acesso, o trabalho e o relatório por qualquer um dos e-mails passam a contar.</p>' +
+    '<input type="email" id="pr-email" placeholder="outro e-mail da pessoa"><div class="botoes"><button class="btn pq" id="pr-email-ok">Juntar este e-mail</button></div></div>' +
+    '<div class="card" style="margin:10px 0;background:#faf7fc"><h3 style="margin-top:0">A frente ou o setor está errado?</h3><p class="pu-mini">Use quando a pessoa se inscreveu numa vaga errada. Vale mais que o contrato. Para mais de uma, separe com ponto e vírgula (ex.: Health Army; Educa Army).</p>' +
+    '<input type="text" id="pr-frente" placeholder="Frente / setor certo"><div class="botoes"><button class="btn pq" id="pr-frente-ok">Salvar a frente certa</button></div></div>';
+  h += '<div class="card" style="margin:10px 0"><h3 style="margin-top:0">Dispensar este alerta</h3><p class="pu-mini">O alerta sai da visão geral e fica guardado em "Alertas resolvidos ou dispensados", com a sua observação.</p>' +
+    '<label>Observação *</label><textarea id="pr-obs" rows="3" placeholder="Ex.: envia o relatório pelo formulário do Health Army; vai fazer a trilha até 10/01."></textarea>' +
+    '<label>Vale por</label><select id="pr-dias"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option><option value="0">Até eu voltar a mostrar</option></select>' +
+    (pessoa ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="pr-avisar" style="width:auto"> Enviar esta observação por e-mail para a pessoa</label>' : '') +
+    '<div class="botoes"><button class="btn" id="pr-ok">Dispensar alerta</button></div></div></div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+  var fechar = function (recarregar) { var j = document.getElementById('pu-res'); if (j) j.remove(); if (recarregar) { var at = box && box.querySelector('[data-pu-atual]'); if (at) at.click(); } };
+  var msg = function (t, ok) { document.getElementById('pr-msg').innerHTML = '<div class="msg ' + (ok ? 'ok' : 'erro') + '">' + esc(t) + '</div>'; };
+  document.getElementById('pr-x').onclick = function () { fechar(false); };
+  if (pessoa) {
+    document.getElementById('pr-email-ok').onclick = function () { var b = this; b.disabled = true; chamar('pulsoOutroEmail', [S.email, S.token, area, pessoa, document.getElementById('pr-email').value], function (x) { b.disabled = false; if (!x.ok) return msg(x.erro); msg('E-mail juntado. Na próxima atualização da visão geral, o acesso por ele passa a contar.', true); }); };
+    document.getElementById('pr-frente-ok').onclick = function () { var b = this; b.disabled = true; chamar('pulsoFrenteCerta', [S.email, S.token, area, pessoa, document.getElementById('pr-frente').value], function (x) { b.disabled = false; if (!x.ok) return msg(x.erro); msg('Frente certa salva. A lista da equipe muda na atualização automática desta noite.', true); }); };
+  }
+  document.getElementById('pr-ok').onclick = function () { var b = this; b.disabled = true; var av = document.getElementById('pr-avisar');
+    chamar('pulsoAlertaDispensar', [S.email, S.token, area, { tipo: a.tipo, texto: a.texto, quem: a.quem }, document.getElementById('pr-obs').value, document.getElementById('pr-dias').value, !!(av && av.checked)], function (x) { b.disabled = false; if (!x.ok) return msg(x.erro); fechar(true); }); };
+}
+</script>
+<style>
   .cad-busca{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.cad-busca input,.cad-busca select{max-width:280px}
   .cad-tab td{vertical-align:top}.cad-tab tr.inativo td{opacity:.55}
   .cad-form{background:#faf6fb;border:1px solid var(--borda);border-radius:14px;padding:14px;margin:0 0 14px}
@@ -10408,6 +10449,87 @@
     };
   }
 </script><footer class="credito-dev">Desenvolvimento e tecnologia: Mary Nunes | CNPJ: 63.107.883/0001-53<br>© 2026. Todos os direitos reservados. <a href="https://www.instagram.com/movimentoarmypower/" target="_blank" rel="noopener">@movimentoarmypower</a></footer>
+<script>window.MAP_TRK_CFG={portal:"map-os",api:"https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec",pagina:function(){var b=document.querySelector("[data-v].ativo");return b?b.getAttribute("data-v"):""},quem:function(){return {email:localStorage.getItem("mapos_email"),token:localStorage.getItem("mapos_token")}}};</script>
+<script>
+
+
+(function () {
+  var CFG = window.MAP_TRK_CFG || {}; var PORTAL = CFG.portal || 'portal';
+  if (window.__mapTrk) return; window.__mapTrk = true;
+  function rnd() { var a = new Uint8Array(18); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b % 64]; }).join(''); }
+  function lerS(k, store) { try { return store.getItem(k); } catch (e) { return null; } }
+  function gravar(k, v, store) { try { store.setItem(k, v); } catch (e) {} }
+  var KS = 'map_trk_s_' + PORTAL, sessao = lerS(KS, sessionStorage) || rnd(); gravar(KS, sessao, sessionStorage);
+  var visitante = lerS('map_trk_v', localStorage) || rnd(); gravar('map_trk_v', visitante, localStorage);
+  var ua = navigator.userAgent || '', disp = /iPad|Tablet/i.test(ua) ? 'tablet' : (/Mobi|Android|iPhone/i.test(ua) ? 'celular' : 'computador');
+  var origem = ''; try { var r = document.referrer ? new URL(document.referrer).hostname : ''; origem = r && r !== location.hostname ? r.replace(/^www\.|^l\.|^lm\.|^m\./, '') : ''; } catch (e) {}
+  try { var u = new URLSearchParams(location.search).get('utm_source'); if (u) origem = u; } catch (e) {}
+  var fila = [], atual = '', ultimoEnvio = 0, conf = null, token = null;
+  function nomePagina() {
+    if (CFG.pagina) { try { var x = CFG.pagina(); if (x) return String(x); } catch (e) {} }
+    var h = (location.hash || '').slice(1).split(/[?&=]/)[0];
+    var q = ''; try { q = new URLSearchParams(location.search).get('pagina') || ''; } catch (e) {}
+    return (h || q || 'inicio').slice(0, 80);
+  }
+  function pagina(n) { n = n || nomePagina(); if (n === atual) return; atual = n; fila.push({ t: 'pagina', p: n }); }
+  window.MAPTRK = { pagina: function (n) { pagina(String(n || '').slice(0, 80)); }, enviar: function () { enviar(); } };
+  document.addEventListener('click', function (ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('a,button,[role=button],[role=tab],[onclick],summary,label,[data-v],[data-aba]') : null;
+    if (!el || el.closest('[data-trk-ignorar]')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'LABEL' && !el.querySelector('input[type=checkbox],input[type=radio]'))) return;
+    var t = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    if (!t) { var c = el.cloneNode(true); Array.prototype.forEach.call(c.querySelectorAll('input,textarea,select,svg,small'), function (z) { z.remove(); }); t = c.textContent || ''; }
+    t = t.replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!t) { var hr = el.getAttribute('href') || ''; t = hr.indexOf('#') === 0 ? hr : (el.getAttribute('data-v') || el.getAttribute('data-aba') || el.tagName.toLowerCase()); }
+    fila.push({ t: 'clique', p: atual || nomePagina(), a: t });
+    setTimeout(function () { pagina(); }, 450);
+  }, true);
+  window.addEventListener('hashchange', function () { pagina(); });
+  
+  function obterConf() {
+    if (typeof sb !== 'undefined' && sb && sb.supabaseUrl) return Promise.resolve({ url: sb.supabaseUrl, chave: sb.supabaseKey, sb: sb });
+    if (conf) return Promise.resolve(conf);
+    if (!CFG.api) return Promise.resolve(null);
+    var c = lerS('map_trk_cfg', sessionStorage); if (c) { try { conf = JSON.parse(c); return Promise.resolve(conf); } catch (e) {} }
+    return fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'campConfig', args: [] }) })
+      .then(function (r) { return r.json(); }).then(function (j) { var x = j && j.r; if (x && x.ok && x.url && x.chave) { conf = { url: x.url, chave: x.chave }; gravar('map_trk_cfg', JSON.stringify(conf), sessionStorage); } return conf; })
+      .catch(function () { return null; });
+  }
+  function enviar(saindo) {
+    if (typeof VC !== 'undefined' && VC && VC.real) { fila.length = 0; return; } 
+    var agora = Date.now(); if (!fila.length && agora - ultimoEnvio < 55000) return;
+    var lote = fila.splice(0, 50); ultimoEnvio = agora;
+    var corpo = { p: { sessao: sessao, visitante: visitante, portal: PORTAL, disp: disp, origem: origem, eventos: lote } };
+    obterConf().then(function (c) {
+      if (!c) { fila = lote.concat(fila); return; }
+      if (c.sb && !saindo) {
+        c.sb.auth.getSession().then(function (s) { token = s && s.data && s.data.session ? s.data.session.access_token : null; }).catch(function () {});
+        return c.sb.schema('nucleo').rpc('acesso_registrar', corpo).then(function (r) { if (r && r.error) { if (lote.length) fila = lote.concat(fila).slice(0, 200); } else registrado = true; });
+      }
+      return fetch(c.url + '/rest/v1/rpc/acesso_registrar', { method: 'POST', keepalive: !!saindo,
+        headers: { 'Content-Type': 'application/json', 'Content-Profile': 'nucleo', apikey: c.chave, Authorization: 'Bearer ' + (token || c.chave) },
+        body: JSON.stringify(corpo) }).then(function (r) { if (r && r.ok) registrado = true; }).catch(function () {});
+    });
+  }
+  
+  var registrado = false, idOk = lerS('map_trk_id_' + PORTAL, sessionStorage) === sessao, idTentou = 0;
+  function identificar() {
+    if (idOk || !registrado || !CFG.quem || !CFG.api || Date.now() - idTentou < 300000) return;
+    var q = null; try { q = CFG.quem(); } catch (e) {}
+    if (!q || !q.email || !q.token) return;
+    idTentou = Date.now();
+    fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'acessoIdentificar', args: [q.email, q.token, sessao, PORTAL] }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j && j.r && j.r.ok) { idOk = true; gravar('map_trk_id_' + PORTAL, sessao, sessionStorage); } }).catch(function () {});
+  }
+  setInterval(function () { if (document.visibilityState !== 'hidden') { enviar(); identificar(); } }, 10000);
+  setInterval(function () { if (document.visibilityState !== 'hidden') pagina(); }, 3000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') enviar(true); else enviar(); });
+  window.addEventListener('pagehide', function () { enviar(true); });
+  function iniciar() { pagina(); setTimeout(enviar, 2500); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
+
+</script>
 <script>
 (function () {
    
@@ -10465,86 +10587,5 @@
 })();
 </script>
 
-<script>window.MAP_TRK_CFG={portal:"map-os",api:"https://script.google.com/macros/s/AKfycbz726zGhy4aDOOMWJHMOYh6h6QKpm6svEQFk9RxIBrjuYhoY9C9MvgqZopIOnhF3nWu/exec",pagina:function(){var b=document.querySelector("[data-v].ativo");return b?b.getAttribute("data-v"):""},quem:function(){return {email:localStorage.getItem("mapos_email"),token:localStorage.getItem("mapos_token")}}};</script>
-<script>
-/* ---------- MAP – estatística de acessos, páginas e cliques (todos os portais) – 23/12/2026 ----------
-   Registra: abertura do portal, páginas visitadas e textos dos botões/links clicados. Nunca registra o que é digitado. */
-(function () {
-  var CFG = window.MAP_TRK_CFG || {}; var PORTAL = CFG.portal || 'portal';
-  if (window.__mapTrk) return; window.__mapTrk = true;
-  function rnd() { var a = new Uint8Array(18); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b % 64]; }).join(''); }
-  function lerS(k, store) { try { return store.getItem(k); } catch (e) { return null; } }
-  function gravar(k, v, store) { try { store.setItem(k, v); } catch (e) {} }
-  var KS = 'map_trk_s_' + PORTAL, sessao = lerS(KS, sessionStorage) || rnd(); gravar(KS, sessao, sessionStorage);
-  var visitante = lerS('map_trk_v', localStorage) || rnd(); gravar('map_trk_v', visitante, localStorage);
-  var ua = navigator.userAgent || '', disp = /iPad|Tablet/i.test(ua) ? 'tablet' : (/Mobi|Android|iPhone/i.test(ua) ? 'celular' : 'computador');
-  var origem = ''; try { var r = document.referrer ? new URL(document.referrer).hostname : ''; origem = r && r !== location.hostname ? r.replace(/^www\.|^l\.|^lm\.|^m\./, '') : ''; } catch (e) {}
-  try { var u = new URLSearchParams(location.search).get('utm_source'); if (u) origem = u; } catch (e) {}
-  var fila = [], atual = '', ultimoEnvio = 0, conf = null, token = null;
-  function nomePagina() {
-    if (CFG.pagina) { try { var x = CFG.pagina(); if (x) return String(x); } catch (e) {} }
-    var h = (location.hash || '').slice(1).split(/[?&=]/)[0];
-    var q = ''; try { q = new URLSearchParams(location.search).get('pagina') || ''; } catch (e) {}
-    return (h || q || 'inicio').slice(0, 80);
-  }
-  function pagina(n) { n = n || nomePagina(); if (n === atual) return; atual = n; fila.push({ t: 'pagina', p: n }); }
-  window.MAPTRK = { pagina: function (n) { pagina(String(n || '').slice(0, 80)); }, enviar: function () { enviar(); } };
-  document.addEventListener('click', function (ev) {
-    var el = ev.target && ev.target.closest ? ev.target.closest('a,button,[role=button],[role=tab],[onclick],summary,label,[data-v],[data-aba]') : null;
-    if (!el || el.closest('[data-trk-ignorar]')) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'LABEL' && !el.querySelector('input[type=checkbox],input[type=radio]'))) return;
-    var t = el.getAttribute('aria-label') || el.getAttribute('title') || '';
-    if (!t) { var c = el.cloneNode(true); Array.prototype.forEach.call(c.querySelectorAll('input,textarea,select,svg,small'), function (z) { z.remove(); }); t = c.textContent || ''; }
-    t = t.replace(/\s+/g, ' ').trim().slice(0, 100);
-    if (!t) { var hr = el.getAttribute('href') || ''; t = hr.indexOf('#') === 0 ? hr : (el.getAttribute('data-v') || el.getAttribute('data-aba') || el.tagName.toLowerCase()); }
-    fila.push({ t: 'clique', p: atual || nomePagina(), a: t });
-    setTimeout(function () { pagina(); }, 450);
-  }, true);
-  window.addEventListener('hashchange', function () { pagina(); });
-  // Conexão: usa o Supabase do próprio portal (identifica quem está logado) ou, nas páginas do Apps Script, a configuração pública do MAP OS
-  function obterConf() {
-    if (typeof sb !== 'undefined' && sb && sb.supabaseUrl) return Promise.resolve({ url: sb.supabaseUrl, chave: sb.supabaseKey, sb: sb });
-    if (conf) return Promise.resolve(conf);
-    if (!CFG.api) return Promise.resolve(null);
-    var c = lerS('map_trk_cfg', sessionStorage); if (c) { try { conf = JSON.parse(c); return Promise.resolve(conf); } catch (e) {} }
-    return fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'campConfig', args: [] }) })
-      .then(function (r) { return r.json(); }).then(function (j) { var x = j && j.r; if (x && x.ok && x.url && x.chave) { conf = { url: x.url, chave: x.chave }; gravar('map_trk_cfg', JSON.stringify(conf), sessionStorage); } return conf; })
-      .catch(function () { return null; });
-  }
-  function enviar(saindo) {
-    if (typeof VC !== 'undefined' && VC && VC.real) { fila.length = 0; return; } // "Ver como" da Gestão Geral não conta como acesso da outra pessoa
-    var agora = Date.now(); if (!fila.length && agora - ultimoEnvio < 55000) return;
-    var lote = fila.splice(0, 50); ultimoEnvio = agora;
-    var corpo = { p: { sessao: sessao, visitante: visitante, portal: PORTAL, disp: disp, origem: origem, eventos: lote } };
-    obterConf().then(function (c) {
-      if (!c) { fila = lote.concat(fila); return; }
-      if (c.sb && !saindo) {
-        c.sb.auth.getSession().then(function (s) { token = s && s.data && s.data.session ? s.data.session.access_token : null; }).catch(function () {});
-        return c.sb.schema('nucleo').rpc('acesso_registrar', corpo).then(function (r) { if (r && r.error) { if (lote.length) fila = lote.concat(fila).slice(0, 200); } else registrado = true; });
-      }
-      return fetch(c.url + '/rest/v1/rpc/acesso_registrar', { method: 'POST', keepalive: !!saindo,
-        headers: { 'Content-Type': 'application/json', 'Content-Profile': 'nucleo', apikey: c.chave, Authorization: 'Bearer ' + (token || c.chave) },
-        body: JSON.stringify(corpo) }).then(function (r) { if (r && r.ok) registrado = true; }).catch(function () {});
-    });
-  }
-  // Porta de Entrada e MAP OS: o login é pelo Apps Script; o MAP OS confere a sessão e diz ao banco quem é a pessoa
-  var registrado = false, idOk = lerS('map_trk_id_' + PORTAL, sessionStorage) === sessao, idTentou = 0;
-  function identificar() {
-    if (idOk || !registrado || !CFG.quem || !CFG.api || Date.now() - idTentou < 300000) return;
-    var q = null; try { q = CFG.quem(); } catch (e) {}
-    if (!q || !q.email || !q.token) return;
-    idTentou = Date.now();
-    fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'acessoIdentificar', args: [q.email, q.token, sessao, PORTAL] }) })
-      .then(function (r) { return r.json(); }).then(function (j) { if (j && j.r && j.r.ok) { idOk = true; gravar('map_trk_id_' + PORTAL, sessao, sessionStorage); } }).catch(function () {});
-  }
-  setInterval(function () { if (document.visibilityState !== 'hidden') { enviar(); identificar(); } }, 10000);
-  setInterval(function () { if (document.visibilityState !== 'hidden') pagina(); }, 3000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') enviar(true); else enviar(); });
-  window.addEventListener('pagehide', function () { enviar(true); });
-  function iniciar() { pagina(); setTimeout(enviar, 2500); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
-})();
-
-</script>
 </body>
 </html>
