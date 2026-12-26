@@ -284,7 +284,7 @@
       $('menu').querySelector('button').onclick = function () { ir('area:ea-clube'); };
       return ir('area:ea-clube');
     }
-    var m = '<button data-v="inicio" class="ativo">Visão geral</button>' + (r.areas.indexOf('trilha') >= 0 ? '<button data-v="area:trilha">Minha trilha de integração</button>' : '') + (r.areas.indexOf('minha-semana') >= 0 ? '<button data-v="area:minha-semana">Minha semana</button>' : '') + (r.areas.indexOf('cobrar-trilha') >= 0 ? '<button data-v="area:cobrar-trilha">Cobrar trilhas</button>' : '') + (r.areas.indexOf('validar-equipe') >= 0 ? '<button data-v="area:validar-equipe">Validar equipe</button>' : '') + (r.areas.indexOf('ea-clube') >= 0 ? '<button data-v="area:ea-clube">Meu Clube EA</button>' : '') + '<button data-v="avisos">Mural de avisos</button><button data-v="pedidos">Pedir um serviço</button><button data-v="diretoria">Semana da Diretoria</button>';
+    var m = '<button data-v="inicio" class="ativo">Visão geral</button>' + (r.areas.indexOf('trilha') >= 0 ? '<button data-v="area:trilha">Minha trilha de integração</button>' : '') + (r.areas.indexOf('minha-semana') >= 0 ? '<button data-v="area:minha-semana">Minha semana</button>' : '') + (r.areas.indexOf('onboarding-deleg') >= 0 ? '<button data-v="area:onboarding-deleg">Onboarding e trilha</button>' : '') + (r.areas.indexOf('cobrar-trilha') >= 0 ? '<button data-v="area:cobrar-trilha">Cobrar trilhas</button>' : '') + (r.areas.indexOf('dar-acessos') >= 0 ? '<button data-v="area:dar-acessos">Dar acessos</button>' : '') + (r.areas.indexOf('validar-equipe') >= 0 ? '<button data-v="area:validar-equipe">Validar equipe</button>' : '') + (r.areas.indexOf('ea-clube') >= 0 ? '<button data-v="area:ea-clube">Meu Clube EA</button>' : '') + '<button data-v="avisos">Mural de avisos</button><button data-v="pedidos">Pedir um serviço</button><button data-v="diretoria">Semana da Diretoria</button>';
     CATS.forEach(function (c) { m += '<button data-v="cat:' + esc(c) + '">' + esc(c) + '</button>';
       if (c === 'Setores transversais') r.areas.forEach(function (a) { var mod = modulo(a); if (mod && !mod.frente && a !== 'health-army' && a !== 'sos-armys' && a !== 'jus-voz') m += '<button class="sub" data-v="area:' + a + '">' + esc(mod.nome) + '</button>'; });
       if (c === 'Setores transversais') MODULOS.filter(function (x) { return x.frente && x.categoria === c && r.areas.indexOf(x.id) >= 0; }).sort(function (a, b) { return a.nome.localeCompare(b.nome); }).forEach(function (x) { m += '<button class="sub" data-v="area:' + x.id + '">' + esc(x.nome) + '</button>'; });
@@ -314,7 +314,7 @@
     if (v === 'area:sos-armys') return telaSOS();
     if (v === 'area:jus-voz') return telaVoz();
     if (v === 'area:trilha') return onbMinhaTela();
-    if (v === 'area:cobrar-trilha') return onbCobrancaTela();
+    if (v === 'area:cobrar-trilha') return onbCobrancaTela(); if (v === 'area:dar-acessos') return dlgTela(); if (v === 'area:onboarding-deleg') { $('conteudo').innerHTML = '<h1>Onboarding e trilha</h1><div id="onb-deleg"></div>'; return onbTela('onb-deleg'); }
     if (v === 'area:validar-equipe') return vldTela();
     if (v === 'area:financeiro') return finTela('');
     if (v === 'area:ea-clube') { EA.aba = 'inicio'; return eaTela('', 'conteudo'); }
@@ -4619,11 +4619,11 @@
   function rhMsg(t, x) { var m = $('rh-msg'); if (m) aviso(m, t, x); }
   function rhDesenhar() {
     var d = RH.d, el = $(RH.alvo);
-    var abas = [['vagas', 'Vagas'], ['pedidos', 'Pedidos das equipes'], ['cand', 'Candidaturas'], ['contr', 'Contratações e adendos']].concat(d.mary ? [['protecao', 'Proteger planilhas']] : []);
+    var abas = [['vagas', 'Vagas'], ['pedidos', 'Pedidos das equipes'], ['cand', 'Candidaturas'], ['contr', 'Contratações e adendos']].concat(d.mary ? [['modelos', 'Modelos dos contratos'], ['protecao', 'Proteger planilhas']] : []);
     el.innerHTML = '<div class="card" style="margin-top:22px"><h2>RH no painel</h2><p style="font-size:13px;color:var(--texto-suave);margin-top:-6px">Vagas, pedidos das equipes, candidaturas, contratação e adendo, tudo pelo Portal, sem abrir as planilhas.</p>' +
       '<div class="botoes">' + abas.map(function (a) { return '<button class="btn ' + (RH.aba === a[0] ? '' : 'claro') + '" data-rhaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div id="rh-msg"></div><div id="rh-corpo"></div></div>';
     el.querySelectorAll('[data-rhaba]').forEach(function (b) { b.onclick = function () { RH.aba = b.getAttribute('data-rhaba'); RH.filtro = RH.aba === 'vagas' ? 'abertas' : ''; RH.busca = ''; rhDesenhar(); }; });
-    ({ vagas: rhVagas, pedidos: rhPedidos, cand: rhCands, contr: rhContr, protecao: rhProtecao })[RH.aba]();
+    ({ vagas: rhVagas, pedidos: rhPedidos, cand: rhCands, contr: rhContr, modelos: rhModelos, protecao: rhProtecao })[RH.aba]();
   }
   function rhRecarregar(txt) { if (txt) rhMsg('ok', txt); setTimeout(function () { rhTela(RH.alvo); }, 1200); }
 
@@ -4854,6 +4854,36 @@
   }
 
    
+  function rhModelos() {
+    var c = $('rh-corpo');
+    c.innerHTML = '<p class="carregando">Lendo os modelos...</p>';
+    chamar('ctModelosListar', [S.email, S.token], function (r) {
+      if (!r.ok) { c.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      RH.mod = r.modelos;
+      c.innerHTML = '<p style="font-size:13px;color:var(--texto-suave)">Os contratos e termos saem destes modelos (Google Docs). Para corrigir uma palavra, abra o modelo e edite direto. ' +
+        'Para trocar pelo texto revisado: crie um Google Docs no Drive do MAP com o texto novo, mantendo os campos entre colchetes listados, cole o link e clique em Trocar. O modelo anterior fica guardado na pasta do RH. Os documentos já assinados não mudam.</p>' +
+        r.modelos.map(function (m, i) {
+          return '<div class="pend"><b>' + esc(m.titulo) + '</b>' + (m.url ? ' · <a target="_blank" href="' + esc(m.url) + '">Abrir o modelo</a>' : '') + (m.atualizado ? '<br><small>Última troca: ' + esc(m.atualizado) + '</small>' : '') +
+            (m.educa ? '<br><small>Campos que precisam estar no texto: ' + m.campos.map(esc).join(' ') + '</small>' + rhIn('rhmod' + i, 'Link do Google Docs com o texto revisado', '', 'https://docs.google.com/document/d/...') +
+              '<div class="botoes"><button class="btn pq" data-rmt="' + i + '">Trocar</button><button class="btn pq claro" data-rmo="' + i + '">Voltar ao texto original</button></div>'
+              : '<br><small>Modelo revisado pelas advogadas. Não é trocado por aqui.</small>') + '</div>';
+        }).join('');
+      c.querySelectorAll('[data-rmt]').forEach(function (b) { b.onclick = function () {
+        var i = +b.getAttribute('data-rmt'), m = RH.mod[i];
+        if (!confirm('Trocar o modelo "' + m.titulo + '" pelo texto deste link? Os próximos documentos saem com o texto novo.')) return;
+        b.disabled = true;
+        chamar('ctModeloTrocar', [S.email, S.token, m.nome, $('rhmod' + i).value], function (x) { b.disabled = false; if (!x.ok) return rhMsg('erro', x.erro); rhMsg('ok', 'Modelo trocado.'); rhModelos(); });
+      }; });
+      c.querySelectorAll('[data-rmo]').forEach(function (b) { b.onclick = function () {
+        var i = +b.getAttribute('data-rmo'), m = RH.mod[i];
+        if (!confirm('Voltar "' + m.titulo + '" ao texto original do sistema?')) return;
+        b.disabled = true;
+        chamar('ctModeloOriginal', [S.email, S.token, m.nome], function (x) { b.disabled = false; if (!x.ok) return rhMsg('erro', x.erro); rhMsg('ok', 'Modelo voltou ao texto original.'); rhModelos(); });
+      }; });
+    });
+  }
+
+   
   function rhProtecao() {
     var c = $('rh-corpo');
     c.innerHTML = '<p class="carregando">Lendo os acessos das planilhas...</p>';
@@ -4953,13 +4983,14 @@
       (!ON.busca || (x.c5 + ' ' + x.c6 + ' ' + x.c9 + ' ' + x.c10).toLowerCase().indexOf(ON.busca) >= 0); });
     c.innerHTML = '<div class="botoes"><select id="on-f" style="max-width:240px"><option value="">Em andamento</option><option value="todas">Todas</option>' + onbOpc(d.situacoes, '') + '</select>' +
       '<input type="text" id="on-b" placeholder="Buscar nome, e-mail, função ou projeto" style="max-width:300px" value="' + esc(ON.busca) + '">' +
-      '<button class="btn pq claro" id="on-novo">Incluir pessoa (sem candidatura)</button></div><div id="on-form"></div>' +
+      (d.podeOperar === false ? '' : '<button class="btn pq claro" id="on-novo">Incluir pessoa (sem candidatura)</button><button class="btn pq" id="on-lote">Enviar para a trilha quem já está na equipe</button>') + '</div>' + (d.deleg ? '<p style="font-size:12px;color:var(--texto-suave)">Você vê as frentes liberadas pela Gestão Geral: ' + esc((d.alcance || []).join(', ') || 'todas') + '. A contratação continua com o RH.</p>' : '') + '<div id="on-form"></div>' +
       '<p style="font-size:12px;color:var(--texto-suave)">As candidaturas entram aqui pelo botão "Agendar entrevista" em Vagas e contratação > Candidaturas.</p>' +
       (l.length ? l.map(onbCartao).join('') : '<p class="vazio">Ninguém nesta lista.</p>');
     $('on-f').value = ON.filtro;
     $('on-f').onchange = function () { ON.filtro = this.value; onbPessoas(); };
     $('on-b').onchange = function () { ON.busca = this.value.toLowerCase().trim(); onbPessoas(); };
-    $('on-novo').onclick = onbFormNovo;
+    if ($('on-novo')) $('on-novo').onclick = onbFormNovo;
+    if ($('on-lote')) $('on-lote').onclick = onbFormLote;
     c.querySelectorAll('[data-onent]').forEach(function (b) { b.onclick = function () { onbFormEntrevista(onbAchar(b.getAttribute('data-onent'))); }; });
     c.querySelectorAll('[data-onres]').forEach(function (b) { b.onclick = function () { onbFormResultado(onbAchar(b.getAttribute('data-onres'))); }; });
     c.querySelectorAll('[data-onct]').forEach(function (b) { b.onclick = function () { onbFormContrato(onbAchar(b.getAttribute('data-onct'))); }; });
@@ -4984,6 +5015,36 @@
       '<div class="botoes" style="margin-top:8px">' + acoes + '</div><div id="on-f-' + esc(x.c0) + '"></div></details>';
   }
   function onbCaixa(x) { var f = x ? $('on-f-' + x.c0) : $('on-form'); f.innerHTML = ''; return f; }
+   
+  function onbFormLote() {
+    var f = onbCaixa(null);
+    f.innerHTML = '<p class="carregando">Procurando quem está na equipe e nunca fez a trilha...</p>';
+    chamar('onbSemTrilhaDados', [S.email, S.token], function (r) {
+      if (!r.ok) { f.innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      if (!r.lista.length) { f.innerHTML = '<div class="msg ok">Todas as pessoas validadas da equipe já estão na trilha ou já concluíram.</div>'; return; }
+      f.innerHTML = '<div class="card" style="margin:12px 0;background:#faf7fc"><h2>Enviar para a trilha quem já está na equipe (' + r.lista.length + ')</h2>' +
+        '<p style="font-size:13px;color:var(--texto-suave)">Pessoas validadas na lista da equipe que nunca entraram na trilha. Cada pessoa marcada recebe agora o e-mail com o link, o passo a passo e o prazo de ' + ON.d.prazo + ' dias. Até 25 pessoas por envio.</p>' +
+        '<div class="botoes"><button class="btn pq claro" id="on-l-25">Marcar as 25 primeiras</button><button class="btn pq claro" id="on-l-0">Desmarcar todas</button></div>' +
+        r.lista.map(function (p) { return '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:normal"><input type="checkbox" data-onl="' + esc(p.email) + '" style="width:auto;margin-top:4px"><span><b>' + esc(p.nome) + '</b> · ' + esc(p.email) + '<br><span style="font-size:12px;color:var(--texto-suave)">' + esc(p.frentes || 'frente não informada') + ' · ' + esc(p.tipo) + '</span></span></label>'; }).join('') +
+        '<div id="on-l-msg"></div><div class="botoes"><button class="btn" id="on-l-ok">Enviar para a trilha</button><button class="btn claro" id="on-l-x">Cancelar</button></div></div>';
+      var caixas = function () { return Array.prototype.slice.call(f.querySelectorAll('[data-onl]')); };
+      $('on-l-25').onclick = function () { caixas().forEach(function (x, i) { x.checked = i < 25; }); };
+      $('on-l-0').onclick = function () { caixas().forEach(function (x) { x.checked = false; }); };
+      $('on-l-x').onclick = function () { f.innerHTML = ''; };
+      $('on-l-ok').onclick = function () {
+        var l = caixas().filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-onl'); });
+        if (!l.length) return aviso($('on-l-msg'), 'erro', 'Marque pelo menos uma pessoa.');
+        if (l.length > 25) return aviso($('on-l-msg'), 'erro', 'Marque no máximo 25 pessoas por envio.');
+        if (!confirm('A trilha é liberada agora para ' + l.length + ' pessoa(s), e cada uma recebe o e-mail com as instruções. Continuar?')) return;
+        var b = this; b.disabled = true; b.textContent = 'Enviando...';
+        chamar('onbEnviarTrilhaLote', [S.email, S.token, l], function (x) {
+          b.disabled = false; b.textContent = 'Enviar para a trilha';
+          if (!x.ok) return aviso($('on-l-msg'), 'erro', x.erro);
+          onbRecarregar('Trilha liberada para ' + x.enviados + ' pessoa(s).' + (x.erros.length ? ' Não foi possível: ' + x.erros.join(' | ') : ''));
+        });
+      };
+    });
+  }
   function onbFormNovo() {
     var f = onbCaixa(null);
     f.innerHTML = '<div class="card" style="margin:12px 0;background:#faf7fc"><h2>Incluir pessoa</h2><p style="font-size:12px;color:var(--texto-suave)">Use para quem não veio de uma candidatura ou para quem já está na equipe e precisa fazer a trilha.</p><div class="duas"><div>' +
@@ -5236,6 +5297,62 @@
       if (r.ok) setTimeout(onbCobrancaTela, 1500);
       else $('oc-msg').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
+  }
+</script>
+
+<script>
+   
+  var DLG = { d: null };
+  function dlgTela() {
+    $('conteudo').innerHTML = '<p class="carregando">Carregando os acessos...</p>';
+    chamar('dlgDados', [S.email, S.token], function (r) {
+      if (!r.ok) { $('conteudo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div>'; return; }
+      DLG.d = r; dlgDesenhar();
+    });
+  }
+  function dlgDesenhar() {
+    var d = DLG.d, fs = Object.keys(d.funcs);
+    var h = '<h1>Dar acessos</h1><p class="sub-tit">Escolha a pessoa, a parte do sistema, as frentes ou projetos e o poder que ela tem ali. Só você dá e tira estes acessos.</p><div id="dl-msg"></div>' +
+      '<div class="card"><h2>Novo acesso</h2>' +
+      '<label>Pessoa *</label><input type="text" id="dl-p" list="dl-pessoas" placeholder="Digite o nome ou o e-mail e escolha na lista">' +
+      '<datalist id="dl-pessoas">' + d.pessoas.map(function (p) { return '<option value="' + esc(p.email) + '">' + esc(p.nome + (p.frentes ? ' · ' + p.frentes : '')) + '</option>'; }).join('') + '</datalist>' +
+      '<label>Parte do sistema *</label><select id="dl-f">' + fs.map(function (k) { return '<option value="' + k + '">' + esc(d.funcs[k].nome) + '</option>'; }).join('') + '</select>' +
+      '<label>Poder *</label><select id="dl-n"></select>' +
+      '<label>Frentes ou setores</label><p style="font-size:12px;color:var(--texto-suave);margin:2px 0 6px">Sem nenhuma marcada, o acesso vale para todas.</p>' +
+      '<div style="max-height:220px;overflow:auto;border:1px solid #e5dbe9;border-radius:10px;padding:8px">' + d.frentes.map(function (x) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:normal;margin:4px 0"><input type="checkbox" data-dle="' + esc(x) + '" style="width:auto"> ' + esc(x) + '</label>'; }).join('') + '</div>' +
+      '<label>Projetos (opcional)</label><input type="text" id="dl-pj" list="dl-projs" placeholder="Para mais de um, separe com ponto e vírgula"><datalist id="dl-projs">' + d.projetos.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+      '<div class="duas"><div><label>Vale até (opcional)</label><input type="date" id="dl-ate"></div><div><label>Observação</label><input type="text" id="dl-obs" placeholder="Ex.: apoio ao RH no onboarding do Educa"></div></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:normal"><input type="checkbox" id="dl-av" checked style="width:auto"> Avisar a pessoa por e-mail</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:4px;font-weight:normal"><input type="checkbox" id="dl-tr" checked style="width:auto"> Se a pessoa ainda não estiver na trilha, enviar a trilha para ela agora</label>' +
+      '<p style="font-size:12px;color:var(--texto-suave)">O acesso só funciona depois que a pessoa concluir a trilha de integração. Antes disso, ao clicar, ela vê o aviso para concluir a trilha.</p>' +
+      '<div class="botoes"><button class="btn" id="dl-ok">Liberar acesso</button></div></div>';
+    h += '<div class="card"><h2>Acessos liberados (' + d.lista.length + ')</h2>' + (d.lista.length ? d.lista.map(function (x) {
+      return '<div class="tarefa" style="display:block"><b>' + esc(x.nome || x.email) + '</b> · ' + esc(x.email) + (x.valida ? '' : ' <span class="selo ruim">vencido</span>') +
+        '<br><span style="font-size:13px">' + esc(x.funcNome) + ': ' + esc(x.nivelNome) + '</span>' +
+        '<br><span style="font-size:12px;color:var(--texto-suave)">Frentes/projetos: ' + esc((x.escopo || []).join(', ') || 'todas') + (x.ate ? ' · vale até ' + esc(x.ate.split('-').reverse().join('/')) : ' · sem prazo') + ' · liberado em ' + esc(x.em) + (x.obs ? ' · ' + esc(x.obs) : '') + '</span>' +
+        ' <span class="selo ' + (x.trilha === 'concluida' ? 'ok' : x.trilha === 'andamento' ? 'alerta' : 'ruim') + '">' + (x.trilha === 'concluida' ? 'Trilha concluída: acesso funcionando' : x.trilha === 'andamento' ? 'Trilha em andamento: acesso espera a conclusão' : 'Sem trilha: acesso espera a trilha') + '</span>' +
+        ' <button class="btn pq claro" data-dlx="' + esc(x.id) + '">Tirar acesso</button></div>';
+    }).join('') : '<p class="vazio">Nenhum acesso liberado ainda.</p>') + '</div>';
+    $('conteudo').innerHTML = h;
+    var niveis = function () { var f = d.funcs[$('dl-f').value]; $('dl-n').innerHTML = Object.keys(f.niveis).map(function (k) { return '<option value="' + k + '">' + esc(f.niveis[k]) + '</option>'; }).join(''); var op = $('dl-n').querySelector('option[value="operar"]'); if (op) op.selected = true; };
+    $('dl-f').onchange = niveis; niveis();
+    $('dl-ok').onclick = function () {
+      var em = $('dl-p').value.trim(), p = d.pessoas.filter(function (x) { return x.email === em.toLowerCase(); })[0];
+      var esc1 = Array.prototype.slice.call(document.querySelectorAll('[data-dle]')).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-dle'); })
+        .concat($('dl-pj').value.split(';').map(function (x) { return x.trim(); }).filter(Boolean));
+      var b = this; b.disabled = true;
+      chamar('dlgSalvar', [S.email, S.token, { email: em, nome: p ? p.nome : '', func: $('dl-f').value, nivel: $('dl-n').value, escopo: esc1, ate: $('dl-ate').value, obs: $('dl-obs').value, avisar: $('dl-av').checked, trilha: $('dl-tr').checked }], function (r) {
+        b.disabled = false;
+        if (!r.ok) { aviso($('dl-msg'), 'erro', r.erro); $('dl-msg').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        dlgTela();
+        setTimeout(function () { var m = $('dl-msg'); if (m) aviso(m, 'ok', 'Acesso liberado.' + (r.avisou ? ' A pessoa recebeu o e-mail.' : '') + (r.trilha === 'concluida' ? ' A trilha dela está concluída: o acesso já funciona (se ela estiver dentro do MAP OS, precisa sair e entrar de novo).' : r.trilhaEnviada ? ' A trilha foi enviada para ela agora; o acesso passa a funcionar quando ela concluir.' : r.trilha === 'andamento' ? ' A trilha dela está em andamento; o acesso passa a funcionar quando ela concluir.' : ' Ela ainda não tem trilha' + (r.trilhaErro ? ' (' + r.trilhaErro + ')' : '') + '; o acesso espera a trilha.')); }, 1500);
+      });
+    };
+    document.querySelectorAll('[data-dlx]').forEach(function (b) { b.onclick = function () {
+      if (!confirm('Tirar este acesso?')) return;
+      b.disabled = true;
+      chamar('dlgRemover', [S.email, S.token, b.getAttribute('data-dlx')], function (r) { if (!r.ok) { b.disabled = false; return aviso($('dl-msg'), 'erro', r.erro); } dlgTela(); });
+    }; });
   }
 </script>
 <script>
@@ -7340,7 +7457,7 @@
     h += mvGrupo('gestao', 'alvo', 'Gestão e Acompanhamento',
       (r.painel ? mvItem('painel', 'grafico', 'Painel da equipe') : '') + mvItem('planejamento', 'semana', 'Planejamento anual') + mvItem('reunioes', 'reuniao', 'Reuniões com a Gestão') +
       (!(r.gestao || tem('rh-sam')) ? mvItem('solicitacoes', 'demandas', 'Solicitações da minha equipe') + mvItem('presenca', 'presenca', 'Presença da minha equipe') : '') +
-      (tem('cobrar-trilha') ? mvItem('area:cobrar-trilha', 'relogio', 'Cobrar trilhas') : '') + (tem('validar-equipe') ? mvItem('area:validar-equipe', 'escudo', 'Validar equipe') : ''));
+      (tem('onboarding-deleg') ? mvItem('area:onboarding-deleg', 'escudo', 'Onboarding e trilha') : '') + (tem('cobrar-trilha') ? mvItem('area:cobrar-trilha', 'relogio', 'Cobrar trilhas') : '') + (tem('dar-acessos') ? mvItem('area:dar-acessos', 'escudo', 'Dar acessos') : '') + (tem('validar-equipe') ? mvItem('area:validar-equipe', 'escudo', 'Validar equipe') : ''));
     h += '<div class="mv-sep"></div>' + mvItem('guia', 'ajuda', 'Como usar o MAP OS');
     return h;
   }
