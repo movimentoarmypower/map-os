@@ -9018,6 +9018,7 @@
     var l = [];
     if (d.geral || d.coord.length) l.push(['painel', 'Visão geral']);
     l.push(['projetos', 'Projetos']);
+    l.push(['portal', 'Portal Health Army']);
     if (d.geral || d.coord.length || (d.aux || []).length || (d.mktProj || []).length) l.push(['publico', 'Espaço público e comunicação']);
     if (d.extra && d.extra.verEventos) l.push(['eventos', 'Eventos e campanhas']);
     if (d.extra && d.extra.verPautas) l.push(['pautas', 'Marketing: pautas e calendário']);
@@ -9061,9 +9062,9 @@
     if (!abas.some(function (a) { return a[0] === HA.aba; })) HA.aba = abas[0][0];
     var papel = d.geral ? 'Gestão Geral do Health Army' : [d.coord.length ? 'Coordenação: ' + d.coord.join(', ') : '', (d.aux || []).length ? 'Auxiliar de coordenação: ' + d.aux.join(', ') : '', d.prof.length ? 'Profissional: ' + d.prof.join(', ') : '', (d.mktProj || []).length ? 'Marketing: ' + d.mktProj.join(', ') : '', (d.eventosProj || []).length ? 'Eventos e campanhas: ' + d.eventosProj.join(', ') : '', (d.equipeProj || []).length ? 'Equipe: ' + d.equipeProj.join(', ') : ''].filter(Boolean).join(' · ');
     $('conteudo').innerHTML = '<h1>Health Army</h1><p class="sub-tit">Frente · ' + esc(papel) + ' · semana ' + esc(d.semana) + '</p><div class="botoes">' +
-      abas.map(function (a) { return '<button class="btn ' + (a[0] === HA.aba ? '' : 'claro') + '" data-haaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '<button class="btn claro" onclick="ir(\'guia:health-army\')">Como usar</button></div><div id="ha-corpo"></div>';
+      abas.map(function (a) { return '<button class="btn ' + (a[0] === HA.aba ? '' : 'claro') + '" data-haaba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '<a class="btn pq claro" target="_blank" rel="noopener" href="' + HAP.portal + '">Abrir o Portal Health Army</a><button class="btn claro" onclick="ir(\'guia:health-army\')">Como usar</button></div><div id="ha-corpo"></div>';
     document.querySelectorAll('[data-haaba]').forEach(function (b) { b.onclick = function () { HA.aba = b.getAttribute('data-haaba'); haDesenhar(); }; });
-    ({ painel: haPainel, projetos: hpjTelaProjetos, publico: hpjTelaPublico, eventos: haEventos, pautas: haPautas, relatorios: haRelatorios, acessos: hpjAcessos, equipe: function () { EQ.aba = ''; eqdTela('health-army', 'ha-corpo'); } })[HA.aba]();
+    ({ painel: haPainel, projetos: hpjTelaProjetos, portal: haPortalTela, publico: hpjTelaPublico, eventos: haEventos, pautas: haPautas, relatorios: haRelatorios, acessos: hpjAcessos, equipe: function () { EQ.aba = ''; eqdTela('health-army', 'ha-corpo'); } })[HA.aba]();
   };
 
    
@@ -9649,6 +9650,61 @@
     };
     if (EDP.r) return desenhar(EDP.r);
     chamar('educaPortalResumo', [S.email, S.token], function (r) { if (r.ok) { EDP.r = r.r; EDP.portal = r.portal || EDP.portal; desenhar(r.r); } });
+  };
+  
+
+  var HAP = { r: null, em: 0, portal: 'https://movimentoarmypower.github.io/health-army/' };
+  function haPortalLer(cb) {
+    if (HAP.r && Date.now() - HAP.em < 300000) return cb({ ok: true, r: HAP.r });
+    chamar('healthPortalResumo', [S.email, S.token], function (r) { if (r.ok) { HAP.r = r.r; HAP.em = Date.now(); HAP.portal = r.portal || HAP.portal; } cb(r); });
+  }
+  function haPortalPend(p) {
+    var l = [], a = function (n, um, varios) { if (n > 0) l.push(n + ' ' + (n === 1 ? um : varios)); };
+    a(p.solicitacoes_novas, 'solicitação nova', 'solicitações novas'); a(p.solicitacoes_atrasadas, 'solicitação sem resposta há mais de 2 dias', 'solicitações sem resposta há mais de 2 dias');
+    a(p.parceiros_pendentes, 'parceiro para analisar', 'parceiros para analisar'); a(p.atividades_analise, 'atividade para analisar', 'atividades para analisar');
+    a(p.atividades_encerrar, 'atividade realizada para encerrar', 'atividades realizadas para encerrar'); a(p.conteudos_analise, 'conteúdo para analisar', 'conteúdos para analisar');
+    a(p.documentos_vencendo, 'parceiro com documento vencido ou a vencer', 'parceiros com documento vencido ou a vencer');
+    return l;
+  }
+  function haPortalBotoes(slug, rotulo) {
+    return '<a class="btn pq" target="_blank" rel="noopener" href="' + esc(HAP.portal) + '#gestao/' + esc(slug) + '">' + (rotulo || 'Área da equipe') + '</a> <a class="btn pq claro" target="_blank" rel="noopener" href="' + esc(HAP.portal) + '#p/' + esc(slug) + '">Ver a página</a>';
+  }
+  function haPortalTela() {
+    $('ha-corpo').innerHTML = '<p class="carregando">Buscando os números do Portal Health Army...</p>';
+    haPortalLer(function (r) {
+      if (HPJ.proj || HA.aba !== 'portal' || !$('ha-corpo')) return;
+      if (!r.ok) { $('ha-corpo').innerHTML = '<div class="msg erro">' + esc(r.erro) + '</div><div class="botoes"><a class="btn" target="_blank" rel="noopener" href="' + esc(HAP.portal) + '">Abrir o Portal Health Army</a></div>'; return; }
+      var x = r.r, ps = x.projetos || [], s = function (k) { return ps.reduce(function (t, p) { return t + (Number(p[k]) || 0); }, 0); }, h = '', pend = [], prox = [];
+      h += '<div class="card secao" style="margin-bottom:12px"><h2>O dia a dia dos projetos no Portal Health Army</h2><p style="font-size:14px">Parceiros, aulas e encontros, inscrições, presenças, conteúdos e solicitações ficam no portal. A equipe entra em <b>Área da equipe</b> com o e-mail do MAP. Aqui no MAP OS ficam os números, sem dados pessoais. Pacientes, prontuários e agenda de atendimentos continuam aqui no MAP OS.</p>' +
+        '<div class="botoes"><a class="btn" target="_blank" rel="noopener" href="' + esc(HAP.portal) + '">Abrir o Portal Health Army</a></div><p style="font-size:12px;color:var(--texto-suave)">Números atualizados a cada 5 minutos.</p></div>';
+      if (x.geral) h += '<h2>Movimento no portal</h2><div class="nums">' + edNum(x.online, 'pessoas no portal agora') + edNum(x.acessos_7, 'acessos em 7 dias') + edNum(x.acessos_30, 'acessos em 30 dias') + edNum(x.solicitacoes_gerais, 'solicitações gerais novas') + '</div>';
+      h += '<h2>' + (x.geral ? 'Todos os projetos' : 'Seus projetos') + '</h2><div class="nums">' + edNum(s('parceiros_ativos'), 'parceiros ativos') + edNum(s('atividades_no_ar'), 'atividades com data marcada') + edNum(s('atividades_realizadas'), 'atividades realizadas') + edNum(s('inscricoes'), 'inscrições') + '</div>' +
+        '<div class="nums">' + edNum(s('presencas'), 'presenças') + edNum(s('espera'), 'na lista de espera') + edNum(s('conteudos'), 'conteúdos publicados') + edNum(s('solicitacoes_andamento'), 'solicitações em andamento') + '</div>';
+      ps.forEach(function (p) {
+        var l = haPortalPend(p); if (l.length) pend.push('<tr><td><b>' + esc(p.projeto) + '</b></td><td>' + esc(l.join(' · ')) + '</td><td>' + haPortalBotoes(p.slug, 'Resolver no portal') + '</td></tr>');
+        (p.proximas || []).forEach(function (a) { prox.push({ p: p.projeto, a: a }); });
+      });
+      h += '<h2>O que espera a equipe</h2>' + haTab(['Projeto', 'Pendências', ''], pend, 'Nenhuma pendência nos projetos.');
+      var kd = function (t) { var m = String(t).match(/(\d+)\/(\d+)\/(\d+) (.*)/); return m ? m[3] + m[2] + m[1] + m[4] : ''; };
+      prox.sort(function (a, b) { return kd(a.a.inicio) < kd(b.a.inicio) ? -1 : 1; });
+      h += '<h2 style="margin-top:18px">Próximas atividades</h2>' + haTab(['Quando', 'Atividade', 'Projeto', 'Modalidade', 'Inscritos'], prox.map(function (z) {
+        return '<tr><td>' + esc(z.a.inicio) + '</td><td><b>' + esc(z.a.titulo) + '</b></td><td>' + esc(z.p) + '</td><td>' + esc(z.a.modalidade || '—') + '</td><td>' + esc(z.a.inscritos) + (z.a.vagas ? ' de ' + esc(z.a.vagas) : '') + '</td></tr>'; }), 'Nenhuma atividade marcada no portal.');
+      h += '<h2 style="margin-top:18px">Projeto por projeto</h2>' + haTab(['Projeto', 'Parceiros', 'Atividades marcadas', 'Inscrições', 'Presenças', 'Conteúdos', 'Avaliação', 'Acessos em 30 dias', ''], ps.map(function (p) {
+        return '<tr><td><b>' + esc(p.projeto) + '</b></td><td>' + p.parceiros_ativos + '</td><td>' + p.atividades_no_ar + '</td><td>' + p.inscricoes + '</td><td>' + p.presencas + '</td><td>' + p.conteudos + '</td><td>' + (p.media === null || p.media === undefined ? '—' : esc(p.media)) + '</td><td>' + p.acessos_30 + '</td><td>' + haPortalBotoes(p.slug) + '</td></tr>'; }), 'Você ainda não está em nenhum projeto do Health Army.');
+      $('ha-corpo').innerHTML = h;
+    });
+  }
+  var haPortalVisaoBase = hpjVisao;
+  hpjVisao = function () {
+    haPortalVisaoBase();
+    var nome = HPJ.proj;
+    haPortalLer(function (r) {
+      if (HPJ.proj !== nome || HA.aba !== 'pvisao' || !$('ha-corpo') || $('ha-portal-card')) return;
+      var q = r.ok ? (r.r.projetos || []).filter(function (p) { return hpjN(p.projeto) === hpjN(nome); })[0] : null, l = q ? haPortalPend(q) : [];
+      $('ha-corpo').insertAdjacentHTML('afterbegin', '<div class="card secao" id="ha-portal-card" style="margin-bottom:12px"><h2>No Portal Health Army</h2>' +
+        (q ? '<div class="nums">' + edNum(q.parceiros_ativos, 'parceiros ativos') + edNum(q.atividades_no_ar, 'atividades com data marcada') + edNum(q.inscricoes, 'inscrições') + edNum(q.presencas, 'presenças') + '</div>' + (l.length ? '<p style="font-size:14px"><b>Esperando a equipe:</b> ' + esc(l.join(' · ')) + '</p>' : '') : '') +
+        '<p style="font-size:14px">Parceiros, atividades, inscrições, conteúdos e solicitações deste projeto ficam no portal.</p><div class="botoes">' + (q ? haPortalBotoes(q.slug, 'Abrir a área da equipe') : '<a class="btn pq" target="_blank" rel="noopener" href="' + esc(HAP.portal) + '">Abrir o Portal Health Army</a>') + '</div></div>');
+    });
   };
   function fpjCls(t) { return 'hpj-tipo ' + (/Aula/.test(t) ? 'Aula' : /Ação/.test(t) ? 'Parceiro' : /Parceiro/.test(t) ? 'Aplicativo' : ''); }
   function fpjTelaProjetos(area, el) {
