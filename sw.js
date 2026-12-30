@@ -1,7 +1,7 @@
-/* MAP OS — funcionamento sem internet (service worker). Versão: 2026-12-20-1
+/* MAP OS — funcionamento sem internet (service worker). Versão: 2026-12-30-1
    Abre a página guardada quando não há internet. Com internet, busca sempre a versão nova
    (e guarda para a próxima vez). Ao publicar uma versão nova, troque o número acima. */
-var VERSAO = 'mapos-2026-12-20-1';
+var VERSAO = 'mapos-2026-12-30-1';
 var BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSAO).then(function (c) {
@@ -28,6 +28,8 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var u = new URL(req.url);
+  // Só a página do MAP OS é guardada como principal. As páginas públicas (denúncia, parceria, time criativo) abrem direto.
+  if (req.mode === 'navigate' && !/\/(index\.html)?$/.test(u.pathname)) return;
   if (req.mode === 'navigate' && u.origin === self.location.origin) { e.respondWith(paginaPrincipal(req)); return; }
   if (u.origin === self.location.origin) {
     e.respondWith(caches.open(VERSAO).then(function (c) {
