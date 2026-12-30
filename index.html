@@ -11688,7 +11688,7 @@ function puResolver(area, a, box) {
 </style>
 <script>
   /* ===== Estúdio de Comunicação & Marketing: Seleção com trilha (versão 1.0, 30/12/2026) ===== */
-  var SEL = { r: null, abre: '', vez: 0 }, SEL_COR = ['#fdf6d2', '#ffeadb', '#fae9f8', '#def3f5', '#f4f6d6'];
+  var SEL = { r: null, abre: '', vez: 0 }, SEL_COR = ['#fdf6d2', '#ffeadb', '#fae9f8', '#def3f5', '#f4f6d6', '#e0f0f6'];
   function selN(n) { return String(n || '').replace('.', ','); }
   function selPontos(n) { var h = ''; for (var i = 1; i <= 5; i++) h += '<i' + (i <= Math.round(+n) ? ' class="on"' : '') + '></i>'; return '<span class="se-p" role="img" aria-label="Nota ' + selN(n) + ' de 5">' + h + '</span>'; }
   function selAbre(txt) {
@@ -11701,8 +11701,9 @@ function puResolver(area, a, box) {
   }
   function selTimes(ts, coord) {
     $('se-times').innerHTML = '<div class="se-times">' + ts.map(function (t, i) {
-      return '<article><div style="background:' + SEL_COR[i] + '">' + EST_ART[t.arte] + '</div><div><h3>' + esc(t.nome) + '</h3><p>' + esc(t.texto) + '</p>' + (t.aberto ? '<span class="est-tag" style="background:' + SEL_COR[i] + '">' + esc(t.vaga) + '</span>' : '<span class="su">Sem vaga aberta</span>') + (coord ? '<button type="button" class="btn claro pq" data-set="' + i + '">' + (t.aberto ? 'Mudar a vaga' : 'Abrir vaga') + '</button>' : '') + '</div></article>'; }).join('') + '</div>' + (coord ? '<div id="se-tform"></div>' : '');
+      return '<article><div style="background:' + SEL_COR[i] + '">' + EST_ART[t.arte] + '</div><div><h3>' + esc(t.nome) + '</h3><p>' + esc(t.texto) + '</p>' + (t.aberto ? '<span class="est-tag" style="background:' + SEL_COR[i] + '">' + esc(t.vaga) + '</span>' : '<span class="su">Sem vaga aberta</span>') + (coord && t.convite && t.aberto ? '<button type="button" class="btn pq" data-conv="' + i + '">Copiar o convite</button>' : '') + (coord ? '<button type="button" class="btn claro pq" data-set="' + i + '">' + (t.aberto ? 'Mudar a vaga' : 'Abrir vaga') + '</button>' : '') + '</div></article>'; }).join('') + '</div>' + (coord ? '<div id="se-tform"></div>' : '');
     if (coord) pauCada('se-times', 'data-set', function (i) { selTForm(ts[+i]); });
+    if (coord) pauCada('se-times', 'data-conv', function (i, b) { var l = SEL.r.pagina + '?time=' + encodeURIComponent(ts[+i].nome); navigator.clipboard.writeText(l).then(function () { b.textContent = 'Convite copiado'; }, function () { prompt('Copie o link do convite:', l); }); });
   }
   function selTForm(t) {
     var f = $('se-tform');
