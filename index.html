@@ -10621,6 +10621,61 @@ function puResolver(area, a, box) {
       CAD.ed = null; cadTela();
     };
   }
+
+  /* ----- Terceiro Setor (02/01/2027): item no menu, cartão em Setores e abertura da tela -----
+     A tela fica no arquivo TelaTerceiroSetor e só é carregada quando a pessoa abre a área. */
+  var TSM = { entra: false, pediu: '' };
+  function tsmEntra() { return !!(S.dados && S.dados.gestao) || TSM.entra; }
+  function tsmConferir() {
+    if (!S.email || TSM.pediu === S.email || (S.dados && S.dados.gestao) || document.body.classList.contains('mv-clube')) return;
+    TSM.pediu = S.email; TSM.entra = false;
+    chamar('tsAcesso', [S.email, S.token], function (r) {
+      if (!r || !r.ok || !r.entra) return;
+      TSM.entra = true;
+      if (!document.querySelector('#menu [data-v="terceiro-setor"]')) { var at = document.querySelector('#menu button.ativo[data-v]'), v = at && at.getAttribute('data-v'); $('menu').innerHTML = mvMenu(S.dados); mvLigarMenu(); if (v) mvMarcar(v); }
+    });
+  }
+  function tsmAbrir() {
+    mvMenuAbrir(false); MV.rota = 'terceiro-setor';
+    if (window.cvParar) cvParar();
+    if (typeof puFixar === 'function') puFixar('');
+    window.scrollTo(0, 0); mvMarcar('terceiro-setor');
+    try { $('mv-titulo').innerHTML = 'Terceiro Setor<small>Governança da associação</small>'; } catch (e) {}
+    if (window.TS && typeof tsTelaAbrir === 'function') return tsTelaAbrir();
+    $('conteudo').innerHTML = '<h1>Terceiro Setor</h1><p class="sub-tit">Governança da associação</p><p class="carregando">Carregando...</p>';
+    chamar('tsTela', [S.email, S.token], function (r) {
+      if (MV.rota !== 'terceiro-setor') return;
+      if (!r || !r.ok) { $('conteudo').innerHTML = '<h1>Terceiro Setor</h1><p class="sub-tit">Governança da associação</p><div class="msg erro">' + esc((r && r.erro) || 'Não foi possível abrir agora. Tente de novo.') + '</div>'; return; }
+      var t = document.createElement('template'); t.innerHTML = r.html;
+      t.content.querySelectorAll('style').forEach(function (x) { var s = document.createElement('style'); s.textContent = x.textContent; document.head.appendChild(s); });
+      t.content.querySelectorAll('script').forEach(function (x) { var s = document.createElement('script'); s.textContent = x.textContent; document.body.appendChild(s); });
+      tsTelaAbrir();
+    });
+  }
+  if (typeof mvMenu === 'function' && typeof window.ir === 'function') {
+    var tsmMenuBase = mvMenu;
+    mvMenu = function (r) {
+      var h = tsmMenuBase(r);
+      setTimeout(tsmConferir, 1500);
+      if (!((r && r.gestao) || TSM.entra)) return h;
+      var t = document.createElement('template'); t.innerHTML = h;
+      var g = t.content.querySelector('[data-g="setores"] .mv-gi'), item = mvItem('terceiro-setor', 'balanca', 'Terceiro Setor');
+      if (g) g.insertAdjacentHTML('beforeend', item);
+      else { var n = document.createElement('template'); n.innerHTML = mvGrupo('setores', 'setores', 'Setores Institucionais', item); var p = t.content.querySelector('[data-g="comunicacao"]'); t.content.insertBefore(n.content, p); }
+      return t.innerHTML;
+    };
+    var tsmIrBase = window.ir;
+    window.ir = ir = function (v) { if (v !== 'terceiro-setor') return tsmIrBase.apply(this, arguments); tsmAbrir(); };
+    if (typeof mvTelaSetores === 'function') {
+      var tsmSetoresBase = mvTelaSetores;
+      mvTelaSetores = function () {
+        tsmSetoresBase();
+        var g = document.querySelector('#conteudo .mv-cat'); if (!tsmEntra() || !g) return;
+        g.insertAdjacentHTML('beforeend', mvAtalhoCard('terceiro-setor', 'balanca', 't-amarelo', 'Terceiro Setor', 'Governança da associação: mandatos, reuniões, assinaturas, documentos e prazos.'));
+        g.lastElementChild.onclick = function () { ir('terceiro-setor'); };
+      };
+    }
+  }
 </script>
 <style>
   /* Estúdio de Comunicação & Marketing: mesmo visual do MAP OS (Poppins, roxo, cartões brancos) */
